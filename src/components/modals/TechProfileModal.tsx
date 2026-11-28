@@ -6,6 +6,7 @@ import {
   useExpediente, useSuspendUser, useReactivateUser, useDeleteUser, descargarExpediente,
 } from '../../hooks/useAdminQueries'
 import MensajeModal from './MensajeModal'
+import DecisionAprobacion from './DecisionAprobacion'
 import { formatearTelefono } from '../../lib/formatos'
 
 // Expediente real de la cuenta (RF-20, RF-31, RF-36) y acciones del administrador (RF-16, RF-17, RF-32, RF-33).
@@ -14,6 +15,10 @@ interface TechProfileModalProps {
   onClose: () => void
   /** id_usuario de la cuenta a revisar */
   userId: number | null
+  /** Pestaña con la que abre (al revisar una solicitud conviene empezar por los documentos) */
+  pestanaInicial?: 'perfil' | 'documentos' | 'acciones'
+  /** Si se pasa, el pie muestra Aprobar y Rechazar: la decisión se toma viendo el expediente */
+  onResolve?: (aprobado: boolean, motivo?: string, bloquear?: boolean) => Promise<void>
 }
 
 const DOC_LABEL: Record<string, string> = {
@@ -26,12 +31,13 @@ const DOC_LABEL: Record<string, string> = {
   ANTECEDENTES: 'Carta de antecedentes',
 }
 const DOC_VARIANT = { APROBADO: 'success', RECHAZADO: 'danger', EN_REVISION: 'warning' } as const
+const DOC_ESTADO: Record<string, string> = { APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', EN_REVISION: 'En revisión' }
 
 const fecha = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 const errorDe = (err: unknown) => (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'No se pudo completar la acción.'
 
-export default function TechProfileModal({ isOpen, onClose, userId }: TechProfileModalProps) {
-  const [activeTab, setActiveTab] = useState<'perfil' | 'documentos' | 'acciones'>('perfil')
+export default function TechProfileModal({ isOpen, onClose, userId, pestanaInicial = 'perfil', onResolve }: TechProfileModalProps) {
+  const [activeTab, setActiveTab] = useState<'perfil' | 'documentos' | 'acciones'>(pestanaInicial)
   const [preview, setPreview] = useState<{ nombre: string; url: string } | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [escribiendo, setEscribiendo] = useState(false)
@@ -76,14 +82,16 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
       <div className="modal-container modal-container--lg modal-container--fixed fade-in">
         <div className="modal-header">
           <div className="modal-title-wrap">
-            <h3 className="modal-title">{esTecnico ? 'Expediente del técnico' : 'Expediente de la cuenta'}</h3>
-            <p className="modal-subtitle">ID-{userId} · {nombre}</p>
+            <h3 className="modal-title">{onResolve ? 'Solicitud de técnico' : esTecnico ? 'Perfil del técnico' : 'Perfil del cliente'}</h3>
+            <p className="modal-subtitle">{nombre}</p>
           </div>
           <button className="modal-close-btn" onClick={onClose}><X size={18} /></button>
         </div>
 
         <div className="modal-tabs" role="tablist" aria-label="Secciones del expediente">
-          {([['perfil', 'Perfil e identidad'], ['documentos', 'Documentos'], ['acciones', 'Administración y baja']] as const).map(([k, label]) => (
+          {(onResolve
+            ? [['documentos', 'Documentos'], ['perfil', 'Datos']] as const
+            : [['perfil', 'Datos'], ['documentos', 'Documentos'], ['acciones', 'Cuenta']] as const).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={activeTab === k}
               className={`modal-tab-btn ${activeTab === k ? 'modal-tab-btn--active' : ''}`} onClick={() => setActiveTab(k)}>
               {label}
@@ -113,7 +121,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <h4 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{nombre}</h4>
                     <Badge variant={suspendido ? 'danger' : exp.identidad_verificada ? 'success' : 'warning'}>
-                      {suspendido ? 'SUSPENDIDO' : exp.identidad_verificada ? 'VERIFICADO' : estado || 'PENDIENTE'}
+                      {suspendido ? 'Suspendido' : exp.identidad_verificada ? 'Verificado' : estado || 'Pendiente'}
                     </Badge>
                     {exp.verificado_sep && <Badge variant="info">Cédula verificada</Badge>}
                   </div>
@@ -174,7 +182,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                     <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>{DOC_LABEL[d.tipo] ?? d.tipo}{d.numero ? ` · ${d.numero}` : ''}</p>
                     <p style={{ margin: 0, fontSize: 12, color: 'var(--text-mid)' }}>{d.descripcion || 'Sin descripción'} · {fecha(d.fecha_creacion)}</p>
                   </div>
-                  <Badge variant={DOC_VARIANT[d.estado] ?? 'neutral'}>{d.estado.replace('_', ' ')}</Badge>
+                  <Badge variant={DOC_VARIANT[d.estado] ?? 'neutral'}>{DOC_ESTADO[d.estado] ?? d.estado}</Badge>
                   {d.url && (
                     <Button size="sm" variant="outline" onClick={() => setPreview({ nombre: DOC_LABEL[d.tipo] ?? d.tipo, url: fileUrl(d.url!) })}>
                       <Eye size={13} /> Ver
@@ -223,7 +231,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                   <p style={{ fontSize: 12, color: 'var(--text-mid)', margin: '2px 0 0' }}>Un aviso personalizado por notificación de la app o por correo.</p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => setEscribiendo(true)}>
-                  <Send size={13} /> ESCRIBIR
+                  <Send size={13} /> Escribir
                 </Button>
               </div>
 
@@ -239,12 +247,12 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                 {suspendido ? (
                   <Button variant="primary" size="sm" loading={reactivate.isPending}
                     onClick={() => userId && accion(() => reactivate.mutateAsync(userId), 'Cuenta reactivada.')}>
-                    <ShieldCheck size={13} /> REACTIVAR
+                    <ShieldCheck size={13} /> Reactivar
                   </Button>
                 ) : (
                   <Button variant="outline" size="sm" loading={suspend.isPending} style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}
                     onClick={() => userId && accion(() => suspend.mutateAsync(userId), 'Cuenta suspendida y sesiones cerradas.')}>
-                    <ShieldOff size={13} /> SUSPENDER
+                    <ShieldOff size={13} /> Suspender
                   </Button>
                 )}
               </div>
@@ -279,6 +287,11 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
             </div>
           )}
         </div>
+        {onResolve && exp && (
+          <div className="modal-footer">
+            <DecisionAprobacion nombre={nombre} onResolve={onResolve} onListo={onClose} />
+          </div>
+        )}
       </div>
       {escribiendo && userId != null && <MensajeModal userId={userId} nombre={nombre} onClose={() => setEscribiendo(false)} />}
     </div>

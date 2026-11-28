@@ -578,3 +578,12 @@ html[data-tema="oscuro"] .cfg-toggle-track { background: rgba(255, 255, 255, .22
   .mx-link { min-height: 44px; }
 }
 .sec-cargando { padding: 32px; font-size: 13px; color: var(--text-mid); }
+
+/* ━━━━━━━━━━━━━━━━━━ DECISIÓN AL PIE DEL EXPEDIENTE ━━━━━━━━━━━━━━━━━━ */
+.decision-pie { width: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.decision-ayuda { flex: 1; min-width: 180px; font-size: 13px; color: var(--text-muted); }
+.decision-botones { display: flex; gap: 8px; margin-left: auto; }
+.decision-pie--rechazo { align-items: flex-end; }
+.decision-campos { flex: 1 1 320px; display: flex; flex-direction: column; gap: 10px; }
+.decision-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-mid); cursor: pointer; }
+.decision-error { width: 100%; font-size: 13px; color: var(--danger-ink); }

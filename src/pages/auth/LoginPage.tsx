@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, User } from 'lucide-react'
 import AuthLayout from '@components/layout/AuthLayout'
 import { Button, Input } from '@components/ui'
@@ -127,14 +127,8 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="auth-divider">
-        <p className="auth-hint">¿Todavía no tienes cuenta?</p>
-        <Link to="/register">
-          <Button variant="outline" fullWidth size="md">
-            Solicitar acceso
-          </Button>
-        </Link>
-      </div>
+      {/* Las cuentas solo las crea un administrador: no hay registro propio al que mandar a nadie */}
+      <p className="auth-divider auth-hint">¿No tienes cuenta? Pídele a un administrador que te dé de alta.</p>
     </AuthLayout>
   )
 }

@@ -1,155 +1,130 @@
 import { useEffect, useState } from 'react'
-import { Search, Star, Filter } from 'lucide-react'
+import { Search, Star } from 'lucide-react'
 import { Badge } from '@components/ui'
 import TechProfileModal from '@components/modals/TechProfileModal'
 import PageHeader from '@components/ui/PageHeader'
-import AdvancedFiltersModal from '@components/modals/AdvancedFiltersModal'
 import './tecnicos.css'
 
 import { useAdminUsers } from '../../hooks/useAdminQueries'
-import {
-  SIN_FILTROS, CATEGORIAS, CAMPOS_TECNICOS, CAMPOS_CLIENTES, filtrosActivos, pasaFiltros, type CampoFiltro, type Filtros,
-} from '../../lib/filtros'
+import { formatearTelefono } from '../../lib/formatos'
 
-// estado_cuenta de la app → etiqueta del filtro. Un técnico sin identidad verificada sigue en revisión
-// aunque su cuenta figure como activa.
-function estadoLegible(estado?: string | null, sinVerificar = false) {
+type Estado = 'Activo' | 'En revisión' | 'Suspendido' | 'Rechazado'
+
+// estado_cuenta de la app → estado que ve el administrador. Un técnico sin identidad verificada sigue
+// en revisión aunque su cuenta figure como activa.
+function estadoLegible(estado?: string | null, sinVerificar = false): Estado {
   const e = (estado || '').toUpperCase()
-  if (e === 'SUSPENDIDO' || e === 'RECHAZADO') return e
-  if (sinVerificar) return 'EN REVISIÓN'
-  if (e === 'ACTIVO' || e === 'APROBADO') return 'ACTIVO'
-  return 'EN REVISIÓN'
+  if (e === 'SUSPENDIDO') return 'Suspendido'
+  if (e === 'RECHAZADO') return 'Rechazado'
+  if (sinVerificar) return 'En revisión'
+  if (e === 'ACTIVO' || e === 'APROBADO') return 'Activo'
+  return 'En revisión'
+}
+const TONO: Record<Estado, 'success' | 'warning' | 'danger'> = {
+  Activo: 'success', 'En revisión': 'warning', Suspendido: 'danger', Rechazado: 'danger',
 }
 
-// Los administradores tienen su propia sección (/administradores): aquí solo están las cuentas de la app
+// Los administradores tienen su propia sección (Configuración › Equipo): aquí solo están las cuentas de la app
 type Tab = 'tecnicos' | 'clientes'
 
-// Qué filtros tiene cada pestaña: un cliente no tiene especialidad ni calificación
-const CAMPOS_POR_PESTANA: Record<Tab, CampoFiltro[]> = {
-  tecnicos: CAMPOS_TECNICOS,
-  clientes: CAMPOS_CLIENTES,
-}
+const fechaCorta = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
-const fechaCorta = (iso: string | null, conHora = false) =>
-  iso
-    ? new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: 'short', year: 'numeric', ...(conHora ? { hour: '2-digit', minute: '2-digit' } : {}) })
-    : '—'
-
-/** Lista de cuentas de la app. Técnicos y clientes son secciones separadas del menú (mismo componente). */
+/**
+ * Lista de cuentas de la app. Técnicos y clientes son secciones separadas del menú (mismo componente).
+ * Un buscador y una fila de estados: suficiente para encontrar a cualquiera sin abrir ventanas de filtros.
+ */
 export default function TecnicosPage({ tipo = 'tecnicos' }: { tipo?: Tab }) {
   const tab = tipo
   const [search, setSearch] = useState('')
+  const [estado, setEstado] = useState<Estado | 'Todos'>('Todos')
+  const [abierto, setAbierto] = useState<number | null>(null)
 
-  const [filters, setFilters] = useState<Filtros>(SIN_FILTROS)
-  const setFiltro = (k: keyof Filtros, v: string) => setFilters(f => ({ ...f, [k]: v }))
-  // Cada sección tiene sus propios filtros: al cambiar se parte de cero para no filtrar con algo que ya no se ve
-  useEffect(() => { setFilters(SIN_FILTROS); setSearch('') }, [tipo])
-  const campos = CAMPOS_POR_PESTANA[tab]
-  const tiene = (c: CampoFiltro) => campos.includes(c)
-  const [selectedItem, setSelectedItem] = useState<{ realId: number } | null>(null)
-  const [isProfileOpen, setIsProfileOpen] = useState(false)
-  const [isFilterOpen, setIsFilterOpen] = useState(false)
+  // Cada sección parte de cero para no filtrar con algo que ya no se ve
+  useEffect(() => { setEstado('Todos'); setSearch('') }, [tipo])
 
-  const { data: usersData, isLoading, isError } = useAdminUsers({
-    role: tab === 'tecnicos' ? '2' : '1',
-  })
+  const { data: usersData, isLoading, isError } = useAdminUsers({ role: tab === 'tecnicos' ? '2' : '1' })
 
-  // Normalize API data to component structure
-  const data = (usersData || []).map(u => {
-    const status = estadoLegible(u.estado_cuenta, u.id_rol === 2 && !u.identidad_verificada)
-    return {
-      id: `ID-${u.id_usuario}`,
-      realId: u.id_usuario,
-      name: `${u.nombre} ${u.apellido}`,
-      phone: u.telefono,
-      email: u.correo,
-      specialty: u.especialidad || 'Sin especialidades',
-      status,
-      statusV: (status === 'ACTIVO' ? 'success' : status === 'EN REVISIÓN' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger',
-      rating: u.metricas?.calificacion || null,
-      jobs: u.metricas?.trabajos ?? null,
-      servicios: u.metricas?.servicios ?? 0,
-      verificado: !!u.identidad_verificada,
-      registro: u.fecha_registro ?? null,
-    }
-  })
+  const data = (usersData || []).map(u => ({
+    id: u.id_usuario,
+    name: `${u.nombre} ${u.apellido}`,
+    contacto: u.telefono ? formatearTelefono(u.telefono) : u.correo,
+    email: u.correo ?? '',
+    phone: u.telefono ?? '',
+    specialty: u.especialidad || 'Sin especialidad',
+    status: estadoLegible(u.estado_cuenta, u.id_rol === 2 && !u.identidad_verificada),
+    rating: u.metricas?.calificacion || null,
+    jobs: u.metricas?.trabajos ?? null,
+    servicios: u.metricas?.servicios ?? 0,
+    registro: u.fecha_registro ?? null,
+  }))
 
-  const filtered = data.filter(r => {
-    const s = search.toLowerCase()
-    const matchSearch = !search || r.name.toLowerCase().includes(s) || r.id.toLowerCase().includes(s) || (r.email ?? '').toLowerCase().includes(s)
-    return matchSearch && pasaFiltros(filters, {
-      specialty: r.specialty, rating: r.rating != null ? Number(r.rating) : null,
-      verificado: r.verificado, fecha: r.registro, status: r.status, servicios: r.servicios,
-    }, campos)
-  })
+  const conteo = (e: Estado) => data.filter(r => r.status === e).length
+  // Solo se muestran los estados que existen en la lista (más "Todos"); un chip en cero no ayuda
+  const chips: (Estado | 'Todos')[] = ['Todos', ...(['Activo', 'En revisión', 'Suspendido', 'Rechazado'] as Estado[]).filter(e => conteo(e) > 0)]
+  const plural: Record<Estado, string> = { Activo: 'Activos', 'En revisión': 'En revisión', Suspendido: 'Suspendidos', Rechazado: 'Rechazados' }
 
-  const handleOpenProfile = (row: (typeof data)[number]) => {
-    setSelectedItem(row)
-    setIsProfileOpen(true)
-  }
+  const q = search.trim().toLowerCase()
+  const filtered = data.filter(r =>
+    (estado === 'Todos' || r.status === estado) &&
+    (!q || [r.name, r.email, r.phone, tab === 'tecnicos' ? r.specialty : ''].some(v => v.toLowerCase().includes(q))))
+
+  const persona = tab === 'tecnicos' ? 'técnicos' : 'clientes'
 
   return (
     <div className="tec-page fade-in">
       <PageHeader title={tab === 'tecnicos' ? 'Técnicos' : 'Clientes'}
         sub={tab === 'tecnicos' ? 'Todos los técnicos registrados en la app' : 'Personas que piden servicios en la app'} />
 
-      {/* Toolbar (RF-38, RF-39) */}
       <div className="val-toolbar">
         <div className="val-search">
-          <Search size={14} />
-          <input type="search" aria-label="Buscar cuentas" placeholder="Buscar por ID, nombre o correo…" value={search} onChange={e => setSearch(e.target.value)} />
+          <Search size={14} aria-hidden />
+          <input type="search" aria-label={`Buscar ${persona}`}
+            placeholder={tab === 'tecnicos' ? 'Buscar por nombre, teléfono, correo o especialidad…' : 'Buscar por nombre, teléfono o correo…'}
+            value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <select className="tec-select" aria-label="Filtrar por estado" value={filters.status} onChange={e => setFiltro('status', e.target.value)}>
-          <option value="ALL">Estado: Todo</option>
-          <option value="ACTIVO">Activo</option>
-          <option value="EN REVISIÓN">En revisión</option>
-          <option value="RECHAZADO">Rechazado</option>
-          <option value="SUSPENDIDO">Suspendido</option>
-        </select>
-        {tiene('specialty') && (
-          <select className="tec-select" aria-label="Filtrar por especialidad" value={filters.specialty} onChange={e => setFiltro('specialty', e.target.value)}>
-            <option value="ALL">Especialidad: Todo</option>
-            {CATEGORIAS.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+        {!isLoading && !isError && data.length > 0 && (
+          <div className="ca-chips" role="group" aria-label="Filtrar por estado">
+            {chips.map(c => (
+              <button key={c} type="button" aria-pressed={estado === c}
+                className={`ca-chip ${estado === c ? 'ca-chip--on' : ''}`} onClick={() => setEstado(c)}>
+                {c === 'Todos' ? 'Todos' : plural[c]} <span className="tec-chip-n">{c === 'Todos' ? data.length : conteo(c)}</span>
+              </button>
+            ))}
+          </div>
         )}
-        <button className="dash-export-btn" onClick={() => setIsFilterOpen(true)}>
-          <Filter size={13} aria-hidden /> Más filtros{filtrosActivos(filters, campos) > 0 ? ` (${filtrosActivos(filters, campos)})` : ''}
-        </button>
       </div>
 
-      {/* Table */}
       <div className="dash-card" style={{ padding: 0, overflow: 'hidden' }}>
         {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center' }}>Cargando datos...</div>
+          <p role="status" className="srv-state">Cargando {persona}…</p>
         ) : isError ? (
-          <div role="alert" style={{ padding: '2rem', textAlign: 'center', color: 'var(--danger-ink)' }}>No se pudieron cargar las cuentas. Revisa tu conexión y vuelve a abrir la sección.</div>
+          <p role="alert" className="srv-state srv-state--error">No se pudieron cargar los {persona}. Revisa tu conexión y vuelve a intentarlo.</p>
         ) : (
           <div className="table-scroll"><table className="dash-table tec-table">
             <thead>
               <tr>
-                <th>{tab === 'tecnicos' ? 'Técnico / contacto' : 'Cliente / contacto'}</th>
-                <th>{tab === 'tecnicos' ? 'Especialidad principal' : 'Registro'}</th>
-                <th>Estado de cuenta</th>
-                <th>{tab === 'tecnicos' ? 'Métricas' : 'Servicios'}</th>
-                <th>Acciones</th>
+                <th>{tab === 'tecnicos' ? 'Técnico' : 'Cliente'}</th>
+                <th>{tab === 'tecnicos' ? 'Especialidad' : 'Cliente desde'}</th>
+                <th>Estado</th>
+                <th>{tab === 'tecnicos' ? 'Calificación' : 'Servicios'}</th>
+                <th><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
-                <tr><td colSpan={5} className="table-empty">No hay registros</td></tr>
+                <tr><td colSpan={5} className="table-empty">
+                  {data.length === 0 ? `Todavía no hay ${persona} registrados` : `Ningún ${tab === 'tecnicos' ? 'técnico' : 'cliente'} coincide con la búsqueda`}
+                </td></tr>
               )}
               {filtered.map(row => (
                 <tr key={row.id}>
                   <td>
                     <div className="val-tech-cell">
-                      <div className="tec-avatar">{row.name[0]}</div>
+                      <div className="tec-avatar" aria-hidden>{row.name[0]}</div>
                       <div>
                         <p className="dash-table-name">{row.name}</p>
-                        <p className="dash-table-id">
-                          {row.id}
-                          {row.phone && <> · {row.phone}</>}
-                          {row.email && <> · {row.email}</>}
-                        </p>
+                        {row.contacto && <p className="dash-table-id">{row.contacto}</p>}
                       </div>
                     </div>
                   </td>
@@ -158,28 +133,24 @@ export default function TecnicosPage({ tipo = 'tecnicos' }: { tipo?: Tab }) {
                       ? <span className="dash-table-spec">{row.specialty}</span>
                       : <span className="dash-table-id">{fechaCorta(row.registro)}</span>}
                   </td>
-                  <td>
-                    <Badge variant={row.statusV}>{row.status}</Badge>
-                  </td>
+                  <td><Badge variant={TONO[row.status]}>{row.status}</Badge></td>
                   <td>
                     {tab === 'tecnicos' ? (
                       row.rating ? (
                         <div className="tec-rating">
-                          <Star size={12} fill="currentColor" />
+                          <Star size={12} fill="currentColor" aria-hidden />
                           <strong>{row.rating}</strong>
                           <span>{row.jobs} {row.jobs === 1 ? 'trabajo' : 'trabajos'}</span>
                         </div>
-                      ) : <span className="dash-table-id">Sin historial</span>
+                      ) : <span className="dash-table-id">Sin trabajos aún</span>
                     ) : (
                       row.servicios > 0
                         ? <span className="dash-table-spec">{row.servicios} {row.servicios === 1 ? 'servicio' : 'servicios'}</span>
-                        : <span className="dash-table-id">Sin servicios</span>
+                        : <span className="dash-table-id">Ninguno aún</span>
                     )}
                   </td>
                   <td>
-                    <button className="tec-action-btn" onClick={() => handleOpenProfile(row)}>
-                      Ver perfil
-                    </button>
+                    <button className="tec-action-btn" onClick={() => setAbierto(row.id)}>Ver perfil</button>
                   </td>
                 </tr>
               ))}
@@ -187,28 +158,15 @@ export default function TecnicosPage({ tipo = 'tecnicos' }: { tipo?: Tab }) {
           </table></div>
         )}
 
-        {/* El servidor entrega hasta 1000 cuentas por pestaña y la lista se filtra aquí: no hay páginas */}
-        <div className="tec-pagination">
-          <p className="tec-page-info">{filtered.length} de {data.length} {tab === 'tecnicos' ? 'técnicos' : 'clientes'}</p>
-        </div>
+        {/* El servidor entrega hasta 1000 cuentas por sección y la lista se filtra aquí: no hay páginas */}
+        {!isLoading && !isError && (
+          <div className="tec-pagination">
+            <p className="tec-page-info">{filtered.length === data.length ? `${data.length} ${persona}` : `${filtered.length} de ${data.length} ${persona}`}</p>
+          </div>
+        )}
       </div>
 
-      {/* Modals */}
-      <TechProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        userId={selectedItem?.realId ?? null}
-      />
-
-      <AdvancedFiltersModal
-        isOpen={isFilterOpen}
-        onClose={() => setIsFilterOpen(false)}
-        value={filters}
-        onApply={setFilters}
-        campos={campos}
-        contexto={tab === 'tecnicos' ? 'técnicos' : 'clientes'}
-        verificationLabel="identidad verificada"
-      />
+      {abierto != null && <TechProfileModal key={abierto} isOpen onClose={() => setAbierto(null)} userId={abierto} />}
     </div>
   )
 }

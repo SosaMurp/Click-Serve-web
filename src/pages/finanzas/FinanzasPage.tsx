@@ -6,8 +6,7 @@ import WithdrawalDetailModal from '@components/modals/WithdrawalDetailModal'
 import './finanzas.css'
 import { toast } from '@components/ui/Toaster'
 
-import { useWithdrawals, useApproveWithdrawal, useRejectWithdrawal, usePlatformSettings } from '../../hooks/useAdminQueries'
-import { useDashboardStats } from '@hooks/useDashboard'
+import { useWithdrawals, useApproveWithdrawal, useRejectWithdrawal } from '../../hooks/useAdminQueries'
 import type { SolicitudRetiroRow } from '../../types/api'
 
 const fmtMXN = (n: number) =>
@@ -49,11 +48,7 @@ export default function FinanzasPage() {
 
   // Datos de las tarjetas (independientes del filtro de la tabla)
   const pendientes = useWithdrawals('Pendiente')
-  const stats = useDashboardStats()
-  const settings = usePlatformSettings()
   const totalPendiente = (pendientes.data ?? []).reduce((acc, r) => acc + Number(r.monto || 0), 0)
-  const ingresosHoy = Number(stats.data?.ingresos_hoy ?? 0)
-  const comisionPct = Number(settings.data?.comision_porcentaje ?? 0)
 
   const WITHDRAWALS: Retiro[] = (retirosData || []).map(aRetiro)
 
@@ -101,7 +96,7 @@ export default function FinanzasPage() {
 
   return (
     <div className="fin-page fade-in">
-      <PageHeader title="Pagos" sub="Retiros que piden los técnicos e ingresos de la plataforma">
+      <PageHeader title="Pagos" sub="Retiros que piden los técnicos para cobrar su dinero">
         <button className="dash-export-btn" onClick={handleExportCSV}>
           <Download size={13} /> Exportar CSV
         </button>
@@ -113,15 +108,12 @@ export default function FinanzasPage() {
         )}
       </PageHeader>
 
-      {/* Si una consulta falla se muestra "No disponible", nunca $0: un cero se leería como dato real */}
-      <MetricStrip label="Resumen financiero" items={[
+      {/* Solo la cifra que pide una decisión aquí. Los ingresos se ven en Inicio.
+          Si la consulta falla se muestra "No disponible", nunca $0: un cero se leería como dato real */}
+      <MetricStrip label="Retiros por autorizar" items={[
         { id: 'pend', label: pendientes.isSuccess ? `Retiros por autorizar (${pendientes.data.length})` : 'Retiros por autorizar',
           value: pendientes.isLoading ? '—' : pendientes.isError ? 'No disponible' : fmtMXN(totalPendiente),
           tone: pendientes.isSuccess && totalPendiente > 0 ? 'alert' : 'default' },
-        { id: 'hoy', label: 'Ingresos de hoy',
-          value: stats.isLoading ? '—' : stats.isError ? 'No disponible' : fmtMXN(ingresosHoy), tone: stats.isSuccess ? 'ok' : 'default' },
-        { id: 'com', label: settings.isSuccess ? `Comisión de hoy (${comisionPct}%)` : 'Comisión de hoy',
-          value: stats.isLoading || settings.isLoading ? '—' : stats.isError || settings.isError ? 'No disponible' : fmtMXN(ingresosHoy * comisionPct / 100) },
       ]} />
 
       {/* Queue */}
