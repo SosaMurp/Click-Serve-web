@@ -1,5 +1,4 @@
 import React from 'react'
-import './ui.css'
 
 /* ── Button ── */
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -55,11 +54,22 @@ export function Input({ label, error, hint, iconRight, iconLeft, suffix, classNa
 type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'online'
 interface BadgeProps { variant?: BadgeVariant; children: React.ReactNode; dot?: boolean }
 
+// Siglas que se quedan en mayúsculas al pasar un estado a minúsculas
+const SIGLAS = new Set(['SEP', 'SOS', 'INE', 'CURP', 'RFC', 'CLABE', 'SPEI', 'ID', 'CSV', 'PDF'])
+
+/** "EN REVISIÓN" → "En revisión". Los estados llegan del backend en mayúsculas; aquí se leen como texto normal. */
+function enOracion(texto: string) {
+  if (!/[A-ZÁÉÍÓÚÑ]/.test(texto) || texto !== texto.toUpperCase()) return texto
+  const palabras = texto.toLowerCase().split(' ').map(p => (SIGLAS.has(p.toUpperCase()) ? p.toUpperCase() : p))
+  const frase = palabras.join(' ')
+  return frase.charAt(0).toUpperCase() + frase.slice(1)
+}
+
 export function Badge({ variant = 'neutral', dot, children }: BadgeProps) {
   return (
     <span className={`badge badge--${variant}`}>
       {dot && <span className="badge-dot" />}
-      {children}
+      {typeof children === 'string' ? enOracion(children) : children}
     </span>
   )
 }

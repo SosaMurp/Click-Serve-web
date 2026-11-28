@@ -3,7 +3,6 @@ import { X, Check, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@components/ui'
 import { useLiquidacion, useLiquidar } from '../../hooks/useAdminQueries'
 import type { IncidenciaRow, LiquidarResultado } from '../../types/api'
-import './modals.css'
 
 // Liquidación de conflictos (RF-82, RF-83): cuánto se devuelve al cliente y qué multa operativa se aplica al técnico.
 // Al confirmar, el servidor asienta el movimiento y actualiza la billetera del técnico; el caso se liquida una sola vez.
@@ -157,7 +156,7 @@ export default function LiquidacionModal({ incidencia: i, onClose }: { incidenci
           <Button variant="ghost" size="sm" onClick={onClose}>{info && !info.liquidada && !hecho ? 'Cancelar' : 'Cerrar'}</Button>
           {info && !info.liquidada && !hecho && (
             <Button variant="primary" size="sm" loading={liquidar.isPending} disabled={!!problema} onClick={confirmar}>
-              <Check size={14} /> LIQUIDAR CASO
+              <Check size={14} /> Liquidar caso
             </Button>
           )}
         </div>

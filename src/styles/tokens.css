@@ -1,0 +1,192 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   TOKENS · Dirección "Centro de operaciones"
+   Una sola fuente de colores, tamaños y sombras. Los dos modos definen las mismas
+   variables; ninguna regla de componente debe usar colores sueltos.
+   El modo lo marca <html data-tema="claro|oscuro"> (src/lib/tema.ts).
+
+   Reglas de color:
+   - Neutros para casi todo. El azul marino de marca se usa en títulos y en el logo.
+   - Naranja solo para la acción principal de cada pantalla, la sección activa del menú
+     y los conteos que piden atención.
+   - Verde, ámbar, rojo y azul solo para estados (completado, pendiente, error, en curso).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* Superficies */
+  --bg-page:     #F5F6F8;
+  --surface:     #FFFFFF;
+  --surface-2:   #FAFBFC;   /* cabeceras de tabla, pies de modal */
+  --surface-3:   #FFFFFF;   /* menús y ventanas flotantes */
+  --bg-sunk:     #F1F3F6;   /* fondos hundidos: pistas, esqueletos */
+  --bg-input:    #FFFFFF;
+  --hover:       rgba(16, 24, 40, .04);
+  --hover-2:     rgba(16, 24, 40, .07);
+
+  /* Texto (contraste sobre blanco: 16:1, 12:1, 7.4:1, 4.9:1) */
+  --title:       #0C1C40;
+  --text-dark:   #182032;
+  --text-mid:    #475467;
+  --text-muted:  #667085;
+  --placeholder: #7A8396;
+
+  /* Líneas */
+  --border-light:   #E4E7EC;
+  --border-strong:  #98A2B3;   /* 3:1, contorno de campos (WCAG 1.4.11) */
+  --border-control: #CFD4DC;
+
+  /* Marca */
+  --navy:        #0C1C40;
+  --navy-soft:   #1A2B57;
+  --brand-orange:#FF6B00;
+  --accent:      #E25900;        /* bordes, barras, foco */
+  --accent-dim:  #C94E00;        /* relleno de botón con texto blanco (4.6:1) */
+  --accent-hover:#AE4300;
+  --accent-ink:  #B84A00;        /* texto naranja sobre blanco (5.2:1) */
+  --accent-soft: #FFF1E7;
+  --accent-line: #F9C9A6;
+  --accent-glow: rgba(226, 89, 0, .18);
+
+  /* Estados */
+  --success:      #067647;
+  --success-soft: #ECFDF3;
+  --success-line: #ABEFC6;
+  --warning:      #93370D;
+  --warning-fill: #F79009;
+  --warning-soft: #FFFAEB;
+  --warning-line: #FEDF89;
+  --danger:       #D92D20;
+  --danger-ink:   #B42318;
+  --danger-soft:  #FEF3F2;
+  --danger-line:  #FECDCA;
+  --info:         #1849A9;
+  --info-soft:    #EFF4FF;
+  --info-line:    #C7D7FE;
+
+  /* Apoyo para íconos y categorías (no para botones ni estados) */
+  --teal:       #0E7C86;
+  --teal-soft:  #E6F4F5;
+  --teal-ink:   #0A6870;
+  --sky:        #2563EB;
+  --sky-soft:   #EEF4FF;
+  --sky-ink:    #1D4ED8;
+
+  /* Rellenos oscuros (botón secundario fuerte, chips activos) */
+  --fill-dark:     #182032;
+  --chip-on-bg:    #182032;
+  --chip-on-fg:    #FFFFFF;
+  --chip-on-sub:   rgba(255, 255, 255, .78);
+  --chip-on-hover: #2B3447;
+
+  /* Menú lateral: azul marino de la marca en los dos modos */
+  --nav-bg:        #0C1C40;
+  --nav-line:      rgba(255, 255, 255, .09);
+  --nav-text:      #C3CCE0;   /* 9.6:1 sobre el marino */
+  --nav-text-hover:#FFFFFF;
+  --nav-hover:     rgba(255, 255, 255, .07);
+  --nav-on-bg:     #C94E00;   /* blanco encima: 4.6:1 */
+  --nav-on-text:   #FFFFFF;
+  --nav-heading:   #93A1C2;   /* 6.2:1 */
+  --nav-badge-bg:  #C94E00;
+  --nav-badge-fg:  #FFFFFF;
+
+  /* Varios */
+  --backdrop:    rgba(16, 24, 40, .45);
+  --map-bg:      #E9ECF1;
+  --scroll-thumb:#CFD4DC;
+  --tabs-bg:     #F1F3F6;
+  --tab-on-bg:   #FFFFFF;
+
+  /* Forma */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .04);
+  --shadow-md: 0 8px 16px -4px rgba(16, 24, 40, .10), 0 2px 6px -2px rgba(16, 24, 40, .05);
+  --shadow-lg: 0 20px 32px -8px rgba(16, 24, 40, .16), 0 6px 10px -4px rgba(16, 24, 40, .06);
+
+  /* Medidas del armazón */
+  --nav-w: 240px;
+  --top-h: 0px;   /* sin barra superior en escritorio; 56px en pantallas chicas (shell.css) */
+
+  --transition: .15s ease;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* ── Modo oscuro: grafito azulado, sin brillos ─────────────────────────── */
+html[data-tema="oscuro"] {
+  color-scheme: dark;
+
+  --bg-page:     #0B1120;
+  --surface:     #121A2B;
+  --surface-2:   #0F1626;
+  --surface-3:   #18223A;
+  --bg-sunk:     #0D1424;
+  --bg-input:    #0F1626;
+  --hover:       rgba(255, 255, 255, .04);
+  --hover-2:     rgba(255, 255, 255, .08);
+
+  /* Sobre #121A2B: 14.6:1, 8.9:1, 5.4:1 */
+  --title:       #F3F5F9;
+  --text-dark:   #E4E8F0;
+  --text-mid:    #AAB4C6;
+  --text-muted:  #8592A8;
+  --placeholder: #77839A;
+
+  --border-light:   rgba(255, 255, 255, .08);
+  --border-strong:  rgba(255, 255, 255, .34);
+  --border-control: rgba(255, 255, 255, .16);
+
+  --navy:        #C9D3E8;
+  --navy-soft:   #DCE3F2;
+  --accent-ink:  #FF9A52;
+  --accent-soft: rgba(255, 122, 26, .12);
+  --accent-line: rgba(255, 122, 26, .38);
+  --accent-glow: rgba(255, 122, 26, .28);
+
+  --success:      #47CD89;
+  --success-soft: rgba(71, 205, 137, .12);
+  --success-line: rgba(71, 205, 137, .35);
+  --warning:      #FDB022;
+  --warning-soft: rgba(253, 176, 34, .12);
+  --warning-line: rgba(253, 176, 34, .35);
+  --danger:       #F04438;
+  --danger-ink:   #FF8A80;
+  --danger-soft:  rgba(240, 68, 56, .13);
+  --danger-line:  rgba(240, 68, 56, .4);
+  --info:         #84ADFF;
+  --info-soft:    rgba(132, 173, 255, .12);
+  --info-line:    rgba(132, 173, 255, .35);
+
+  --teal:       #2CC5CF;
+  --teal-soft:  rgba(44, 197, 207, .13);
+  --teal-ink:   #5ED9E1;
+  --sky:        #84ADFF;
+  --sky-soft:   rgba(132, 173, 255, .13);
+  --sky-ink:    #A4C2FF;
+
+  --fill-dark:     #E4E8F0;
+  --chip-on-bg:    #E4E8F0;
+  --chip-on-fg:    #0B1120;
+  --chip-on-sub:   #475467;
+  --chip-on-hover: #FFFFFF;
+
+  --nav-bg:        #0F1B38;   /* marino más profundo que distingue el menú del fondo */
+  --nav-line:      rgba(255, 255, 255, .07);
+
+  --backdrop:    rgba(2, 6, 16, .7);
+  --map-bg:      #0F1626;
+  --scroll-thumb:rgba(255, 255, 255, .16);
+  --tabs-bg:     rgba(255, 255, 255, .05);
+  --tab-on-bg:   #1F2A44;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
+  --shadow-md: 0 10px 20px -6px rgba(0, 0, 0, .5);
+  --shadow-lg: 0 24px 40px -10px rgba(0, 0, 0, .6);
+}

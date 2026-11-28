@@ -45,9 +45,9 @@ export default function RequestSentPage() {
 
   return (
     <AuthLayout
-      leftTitle={<>Solicitud de<br /><em>Credenciales</em></>}
-      leftDescription="El acceso al panel central está estrictamente regulado. Completa el formulario y espera la validación de tu gerente regional o del departamento de IT."
-      nodeLabel="CONTROL DE ACCESO"
+      leftTitle={<>Solicita tu<br /><em>acceso</em></>}
+      leftDescription="Activa tu cuenta con el código que te enviamos por correo."
+      nodeLabel="Control de acceso"
     >
       <div className="auth-success-wrap">
         <div className="auth-success-icon">
@@ -55,7 +55,7 @@ export default function RequestSentPage() {
         </div>
 
         <div className="auth-form-header" style={{ textAlign: 'center' }}>
-          <h2 className="auth-form-title">Solicitud Enviada</h2>
+          <h2 className="auth-form-title">Solicitud enviada</h2>
           <p className="auth-form-subtitle" style={{ marginTop: 8 }}>
             Hemos enviado un código de activación de 4 dígitos a la dirección ingresada.
           </p>
@@ -64,7 +64,7 @@ export default function RequestSentPage() {
         <div className="auth-folio-box">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 6 }}>
             <Mail size={14} style={{ color: 'var(--text-muted)' }} />
-            <p className="auth-folio-label" style={{ margin: 0 }}>CORREO DE ACTIVACIÓN</p>
+            <p className="auth-folio-label" style={{ margin: 0 }}>Correo de activación</p>
           </div>
           <p className="auth-folio-num" style={{ fontSize: 15, letterSpacing: 0 }}>{email}</p>
         </div>
@@ -72,7 +72,7 @@ export default function RequestSentPage() {
         {/* Verificación del código */}
         <form onSubmit={handleVerify} style={{ width: '100%' }}>
           <div className="field" style={{ marginBottom: 12 }}>
-            <label className="field-label">CÓDIGO DE 4 DÍGITOS</label>
+            <label className="field-label">Código de 4 dígitos</label>
             <input
               className="field-input"
               type="text"

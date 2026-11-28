@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { X, Filter, RotateCcw } from 'lucide-react'
 import { Button } from '@components/ui'
 import { CATEGORIAS, RANGOS_FECHA, SIN_FILTROS, type CampoFiltro, type Filtros } from '../../lib/filtros'
-import './modals.css'
 
 interface AdvancedFiltersModalProps {
   isOpen: boolean
@@ -17,7 +16,7 @@ interface AdvancedFiltersModalProps {
   verificationLabel?: string
 }
 
-const labelStyle = { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 } as const
+const labelStyle = { fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 } as const
 const selectStyle = { width: '100%', padding: '10px 12px' } as const
 
 export default function AdvancedFiltersModal({
@@ -42,7 +41,7 @@ export default function AdvancedFiltersModal({
         <div className="modal-header">
           <div className="modal-title-wrap">
             <h3 className="modal-title">Filtros avanzados</h3>
-            <p className="modal-subtitle">{contexto ? `AFINA LA LISTA DE ${contexto.toUpperCase()}` : 'AFINA LA LISTA SIN SALIR DE LA PANTALLA'}</p>
+            <p className="modal-subtitle">{contexto ? `Afina la lista de ${contexto}` : 'Afina la lista sin salir de la pantalla'}</p>
           </div>
           <button className="modal-close-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </div>

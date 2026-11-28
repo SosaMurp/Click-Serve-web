@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { X, Send } from 'lucide-react'
 import { Button } from '@components/ui'
 import { useComunicados, useEnviarComunicado } from '../../hooks/useAdminQueries'
-import './modals.css'
 
 // Mensaje personalizado del administrador a un cliente o técnico (RF-116 medio de entrega y redacción rápida,
 // RF-117 envío). Se manda por notificación de la app (APP PUSH) o por correo (EMAIL).
@@ -48,7 +47,7 @@ export default function MensajeModal({ userId, nombre, onClose }: { userId: numb
         <div className="modal-header">
           <div className="modal-title-wrap">
             <h3 className="modal-title">Enviar mensaje</h3>
-            <p className="modal-subtitle">PARA {nombre.toUpperCase()}</p>
+            <p className="modal-subtitle">Para {nombre}</p>
           </div>
           <button className="modal-close-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </div>
@@ -57,7 +56,7 @@ export default function MensajeModal({ userId, nombre, onClose }: { userId: numb
           <div className="field">
             <span className="field-label">Medio de entrega</span>
             <div className="fin-filter-tabs" style={{ padding: 0 }} role="radiogroup" aria-label="Medio de entrega">
-              {([['PUSH', 'APP PUSH'], ['EMAIL', 'EMAIL']] as const).map(([k, label]) => (
+              {([['PUSH', 'Notificación en la app'], ['EMAIL', 'Correo']] as const).map(([k, label]) => (
                 <button key={k} type="button" role="radio" aria-checked={canal === k} className={`fin-filter-tab ${canal === k ? 'active' : ''}`}
                   onClick={() => setCanal(k)}>{label}</button>
               ))}

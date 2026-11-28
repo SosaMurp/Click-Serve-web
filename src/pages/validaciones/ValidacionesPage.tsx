@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, Filter, FileText, Eye } from 'lucide-react'
+import { Search, Filter } from 'lucide-react'
 import { Badge } from '@components/ui'
 import PageHeader from '@components/ui/PageHeader'
 import MetricStrip from '@components/ui/MetricStrip'
@@ -24,9 +24,9 @@ function aFila(e: ExpedienteTecnicoRow) {
     documentos: e.documentos_pendientes ?? 0,
     matchLabel: e.documentos_pendientes ? `${e.documentos_pendientes} POR REVISAR` : 'SIN PENDIENTES',
     matchColor: (e.documentos_pendientes ? 'warning' : 'neutral') as 'warning' | 'neutral',
-    cedula: e.verificado_sep ? 'VERIFICADA EN SEP' : 'SIN CÉDULA',
+    cedula: e.verificado_sep ? 'VERIFICADA' : 'SIN CÉDULA',
     cedulaColor: (e.verificado_sep ? 'success' : 'neutral') as 'success' | 'neutral',
-    action: 'REVISAR TODO',
+    action: 'Revisar todo',
     actionColor: 'dark',
     status: e.estatus,
     calificacion: e.metricas?.calificacion != null ? Number(e.metricas.calificacion) : null,
@@ -58,8 +58,8 @@ export default function ValidacionesPage() {
 
   const STATS = [
     { label: vista === 'pendientes' ? 'EN COLA' : 'TÉCNICOS', value: QUEUE.length.toString(), sub: null, color: 'default' },
-    { label: 'DOCUMENTOS POR REVISAR', value: QUEUE.reduce((s, r) => s + r.documentos, 0).toString(), sub: null, color: 'default' },
-    { label: 'CON CÉDULA SEP', value: QUEUE.filter(r => r.cedula === 'VERIFICADA EN SEP').length.toString(), sub: null, color: QUEUE.some(r => r.sepOk) ? 'accent' : 'default' },
+    { label: 'Documentos por revisar', value: QUEUE.reduce((s, r) => s + r.documentos, 0).toString(), sub: null, color: 'default' },
+    { label: 'CON CÉDULA SEP', value: QUEUE.filter(r => r.cedula === 'VERIFICADA').length.toString(), sub: null, color: QUEUE.some(r => r.sepOk) ? 'accent' : 'default' },
   ]
 
   const handleOpenProfile = (row: Fila) => {
@@ -88,7 +88,7 @@ export default function ValidacionesPage() {
 
   return (
     <div className="val-page fade-in">
-      <PageHeader title="Validaciones" sub="Auditoría de identidad y credenciales de técnicos">
+      <PageHeader title="Técnicos por aprobar" sub="Revisa documentos e identidad antes de aprobar">
         <div className="fin-filter-tabs" style={{ padding: 0 }} role="tablist" aria-label="Vista de la cola">
           <button role="tab" aria-selected={vista === 'pendientes'} className={`fin-filter-tab ${vista === 'pendientes' ? 'active' : ''}`}
             onClick={() => setVista('pendientes')}>Pendientes</button>
@@ -98,7 +98,7 @@ export default function ValidacionesPage() {
       </PageHeader>
 
       <MetricStrip label="Resumen de la cola" items={STATS.map((m, i) => ({
-        id: String(i), label: ['En cola', 'Documentos por revisar', 'Con cédula SEP'][i] ?? m.label, value: m.value,
+        id: String(i), label: [vista === 'pendientes' ? 'Por aprobar' : 'Técnicos', 'Documentos por revisar', 'Con cédula verificada'][i] ?? m.label, value: m.value,
         tone: i === 0 && Number(m.value) > 0 ? 'alert' : 'default',
       }))} />
 
@@ -109,7 +109,7 @@ export default function ValidacionesPage() {
           <input type="search" aria-label="Buscar técnicos por validar" placeholder="Buscar técnico o ID…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
         <button className="dash-export-btn" onClick={() => setIsFilterOpen(true)}>
-          <Filter size={13} /> FILTRAR{filtrosActivos(filters, CAMPOS_VALIDACION) > 0 ? ` (${filtrosActivos(filters, CAMPOS_VALIDACION)})` : ''}
+          <Filter size={13} /> Filtrar{filtrosActivos(filters, CAMPOS_VALIDACION) > 0 ? ` (${filtrosActivos(filters, CAMPOS_VALIDACION)})` : ''}
         </button>
       </div>
 
@@ -125,10 +125,10 @@ export default function ValidacionesPage() {
               <tr>
                 <th>Fecha</th>
                 <th>Técnico / contacto</th>
-                <th>Especialidad a validar</th>
+                <th>Especialidad</th>
                 <th>Documentos</th>
-                <th>Estado de cédula</th>
-                <th>Acción de auditoría</th>
+                <th>Cédula profesional</th>
+                <th><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
@@ -161,14 +161,10 @@ export default function ValidacionesPage() {
                     <Badge variant={row.cedulaColor}>{row.cedula}</Badge>
                   </td>
                   <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button className={`val-action-btn val-action-btn--${row.actionColor}`} onClick={() => handleOpenProfile(row)}>
-                        <Eye size={11} /> Expediente
-                      </button>
-                      <button className="val-action-btn val-action-btn--dark" onClick={() => handleOpenDecision(row)}>
-                        <FileText size={11} /> Resolver
-                      </button>
-                    </div>
+                    {/* El nombre abre el perfil; aquí solo queda la decisión */}
+                    <button className="val-action-btn val-action-btn--dark" onClick={() => handleOpenDecision(row)}>
+                      Revisar y decidir
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -7,7 +7,6 @@ import {
 } from '../../hooks/useAdminQueries'
 import MensajeModal from './MensajeModal'
 import { formatearTelefono } from '../../lib/formatos'
-import './modals.css'
 
 // Expediente real de la cuenta (RF-20, RF-31, RF-36) y acciones del administrador (RF-16, RF-17, RF-32, RF-33).
 interface TechProfileModalProps {
@@ -116,7 +115,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                     <Badge variant={suspendido ? 'danger' : exp.identidad_verificada ? 'success' : 'warning'}>
                       {suspendido ? 'SUSPENDIDO' : exp.identidad_verificada ? 'VERIFICADO' : estado || 'PENDIENTE'}
                     </Badge>
-                    {exp.verificado_sep && <Badge variant="info">CÉDULA SEP</Badge>}
+                    {exp.verificado_sep && <Badge variant="info">Cédula verificada</Badge>}
                   </div>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-mid)' }}>
                     {exp.correo} · {exp.telefono ? formatearTelefono(exp.telefono) : 'Sin teléfono'} · Registro: {fecha(exp.fecha_registro)}

@@ -35,14 +35,15 @@ const fechaCorta = (iso: string | null, conHora = false) =>
     ? new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: 'short', year: 'numeric', ...(conHora ? { hour: '2-digit', minute: '2-digit' } : {}) })
     : '—'
 
-export default function TecnicosPage() {
-  const [tab, setTabState] = useState<Tab>('tecnicos')
+/** Lista de cuentas de la app. Técnicos y clientes son secciones separadas del menú (mismo componente). */
+export default function TecnicosPage({ tipo = 'tecnicos' }: { tipo?: Tab }) {
+  const tab = tipo
   const [search, setSearch] = useState('')
 
   const [filters, setFilters] = useState<Filtros>(SIN_FILTROS)
   const setFiltro = (k: keyof Filtros, v: string) => setFilters(f => ({ ...f, [k]: v }))
-  // Cada pestaña tiene sus propios filtros: al cambiar se parte de cero para no filtrar con algo que ya no se ve
-  const setTab = (t: Tab) => { setTabState(t); setFilters(SIN_FILTROS) }
+  // Cada sección tiene sus propios filtros: al cambiar se parte de cero para no filtrar con algo que ya no se ve
+  useEffect(() => { setFilters(SIN_FILTROS); setSearch('') }, [tipo])
   const campos = CAMPOS_POR_PESTANA[tab]
   const tiene = (c: CampoFiltro) => campos.includes(c)
   const [selectedItem, setSelectedItem] = useState<{ realId: number } | null>(null)
@@ -89,17 +90,8 @@ export default function TecnicosPage() {
 
   return (
     <div className="tec-page fade-in">
-      <PageHeader title="Técnicos y clientes" sub="Cuentas de quienes usan la app. Los administradores están en su propia sección." />
-
-      {/* Tabs (RF-37) */}
-      <div className="tec-tabs" role="tablist" aria-label="Tipo de cuenta">
-        <button type="button" role="tab" aria-selected={tab === 'tecnicos'} className={`tec-tab ${tab === 'tecnicos' ? 'tec-tab--active' : ''}`} onClick={() => setTab('tecnicos')}>
-          Técnicos
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'clientes'} className={`tec-tab ${tab === 'clientes' ? 'tec-tab--active' : ''}`} onClick={() => setTab('clientes')}>
-          Clientes
-        </button>
-      </div>
+      <PageHeader title={tab === 'tecnicos' ? 'Técnicos' : 'Clientes'}
+        sub={tab === 'tecnicos' ? 'Todos los técnicos registrados en la app' : 'Personas que piden servicios en la app'} />
 
       {/* Toolbar (RF-38, RF-39) */}
       <div className="val-toolbar">

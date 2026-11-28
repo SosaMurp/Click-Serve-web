@@ -50,11 +50,11 @@ export default function CambiarContrasenaPage() {
     <AuthLayout
       leftTitle={<>Crea tu<br /><em>contraseña</em></>}
       leftDescription="La contraseña temporal que recibiste por correo solo sirve para este primer acceso. Define una propia para empezar a usar el panel."
-      nodeLabel="PRIMER ACCESO"
+      nodeLabel="Primer acceso"
     >
       <div className="auth-form-header">
         <h2 className="auth-form-title">{nombre ? `Hola, ${nombre}` : 'Cambia tu contraseña'}</h2>
-        <p className="auth-form-subtitle">CAMBIO OBLIGATORIO DE CONTRASEÑA</p>
+        <p className="auth-form-subtitle">Antes de continuar, crea una contraseña propia.</p>
       </div>
 
       <form className="auth-form" onSubmit={enviar} noValidate style={{ marginTop: 16 }}>
@@ -82,7 +82,7 @@ export default function CambiarContrasenaPage() {
 
         {error && <div className="auth-error-box" role="alert"><span>⚠</span> {error}</div>}
 
-        <Button type="submit" fullWidth loading={cargando} size="lg">GUARDAR Y ENTRAR →</Button>
+        <Button type="submit" fullWidth loading={cargando} size="lg">Guardar y entrar</Button>
         <button type="button" className="auth-hint" onClick={() => { void cerrarSesion() }}
           style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'center', marginTop: 10, width: '100%' }}>
           <LogOut size={12} /> Salir sin cambiarla

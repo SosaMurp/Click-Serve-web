@@ -1,99 +1,35 @@
-/* ── Root ── */
-.auth-root {
-  display: grid;
-  grid-template-columns: 38% minmax(0, 1fr);
-  min-height: 100vh;
-}
+/* ══ ACCESO (inicio de sesión, registro, 2FA, recuperación) ══
+   Panel de marca azul marino sobrio a la izquierda y el formulario sobre el fondo de la página. */
+.auth-root { display: grid; grid-template-columns: minmax(360px, 42%) minmax(0, 1fr); min-height: 100vh; }
 
-/* ── Left Panel ── */
 .auth-left {
-  position: relative;
-  background: var(--navy);
-  display: flex;
-  flex-direction: column;
-  padding: 32px 40px;
-  overflow: hidden;
-  color: var(--text-white);
+  position: relative; display: flex; flex-direction: column; padding: 32px 40px; overflow: hidden;
+  background: #0C1C40; color: #fff;
 }
-
-.auth-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  position: relative;
-  z-index: 1;
+/* Detalle de marca: una sola franja naranja, sin brillos */
+.auth-left::after {
+  content: ""; position: absolute; left: 40px; bottom: 0; width: 64px; height: 4px; border-radius: 4px 4px 0 0; background: var(--brand-orange);
 }
+.auth-brand { display: flex; align-items: center; gap: 12px; }
+.auth-logo { width: 36px; height: 36px; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; }
+.auth-brand-name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.auth-brand-node { font-size: 12.5px; color: rgba(255, 255, 255, .64); }
 
-.auth-logo {
-  width: 40px;
-  height: 40px;
-  background: var(--surface, #fff);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
+.auth-left-content { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 420px; }
+.auth-left-subtitle { font-size: 13px; color: rgba(255, 255, 255, .64); margin-bottom: 8px; }
+.auth-left-title { font-size: clamp(28px, 3.2vw, 40px); font-weight: 700; line-height: 1.15; letter-spacing: -.03em; color: #fff; }
+.auth-left-title em { font-style: normal; color: #FF8A3D; }
+.auth-left-desc { margin-top: 16px; font-size: 15px; line-height: 1.6; color: rgba(255, 255, 255, .74); max-width: 360px; text-wrap: pretty; }
+.auth-footer-tag { font-size: 12.5px; color: rgba(255, 255, 255, .6); }
 
-.auth-brand-name { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
-.auth-brand-node { font-size: 12px; color: rgba(255,255,255,.55); font-weight: 500; }
+.auth-right { position: relative; display: flex; align-items: center; justify-content: center; padding: 48px 40px; background: var(--bg-page); }
+.auth-right-inner { width: 100%; max-width: 400px; }
+.mx-tema--auth { position: absolute; top: 20px; right: 20px; z-index: 5; }
 
-.auth-left-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  position: relative;
-  z-index: 1;
-}
-
-.auth-left-subtitle {
-  font-size: 13px;
-  color: var(--text-muted);
-  font-weight: 500;
-  margin-bottom: 6px;
-}
-
-.auth-left-title {
-  font-size: clamp(28px, 3.5vw, 40px);
-  font-weight: 800;
-  line-height: 1.15;
-  color: var(--text-white);
-  letter-spacing: -.02em;
-}
-
-.auth-left-title em {
-  font-style: normal;
-  color: var(--brand-orange);
-}
-
-.auth-left-desc {
-  margin-top: 16px;
-  font-size: 12.5px;
-  color: rgba(255,255,255,.72); /* 8:1 sobre el azul marino */
-  line-height: 1.7;
-  text-wrap: pretty;
-  max-width: 260px;
-}
-
-.auth-left-footer { position: relative; z-index: 1; }
-.auth-footer-tag { font-size: 12px; color: rgba(255,255,255,.65); }
-
-/* ── Right Panel ── */
-.auth-right {
-  background: var(--bg-light);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 40px;
-}
-
-.auth-right-inner { width: 100%; max-width: 460px; }
-
-/* Pantallas angostas: el panel de marca pasa a una barra superior y el formulario ocupa todo el ancho */
 @media (max-width: 900px) {
   .auth-root { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .auth-left { padding: 18px 24px; }
-  .auth-left-content, .auth-left-footer { display: none; }
-  .auth-right { padding: 32px 24px 48px; align-items: flex-start; }
+  .auth-left { padding: 16px 20px; }
+  .auth-left::after, .auth-left-content, .auth-left-footer { display: none; }
+  .auth-right { padding: 32px 20px 48px; align-items: flex-start; }
+  .mx-tema--auth { top: 12px; right: 12px; position: fixed; }
 }

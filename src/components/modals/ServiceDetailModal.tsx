@@ -7,7 +7,6 @@ import { fileUrl } from '@/lib/archivos'
 import { mensajeDeError } from '@/lib/errores'
 import { formatearTelefono } from '@/lib/formatos'
 import type { ServicioDetalle } from '@/types/servicios'
-import './modals.css'
 
 interface ServiceDetailModalProps {
   isOpen: boolean
@@ -22,7 +21,7 @@ const ESTADO_APP: Record<string, string> = {
   SUSPENDIDA: 'Suspendido por incidencia', FINALIZADA: 'Finalizado y pagado', CANCELADA: 'Cancelado',
 }
 const EVIDENCIA: Record<string, string> = { PRE_TRABAJO: 'Antes', EN_PROCESO: 'Durante', POST_TRABAJO: 'Después' }
-const BADGE = { Completado: 'success', Cancelado: 'danger', Pendiente: 'neutral', 'En Curso': 'warning' } as const
+const BADGE = { Completado: 'success', Cancelado: 'danger', Pendiente: 'warning', 'En Curso': 'info' } as const
 
 const fechaHora = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
@@ -31,7 +30,7 @@ const dinero = (v?: string | number | null) =>
 const nombre = (n?: string | null, a?: string | null) => `${n ?? ''} ${a ?? ''}`.trim() || null
 
 const caja = { padding: 14, border: '1px solid var(--border-light)', borderRadius: 8 } as const
-const etiqueta = { fontSize: 12, fontWeight: 700, color: 'var(--text-mid)', textTransform: 'uppercase', margin: '0 0 6px' } as const
+const etiqueta = { fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', margin: '0 0 6px' } as const
 
 function Estrellas({ valor }: { valor: number | null }) {
   if (valor == null) return <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sin calificar</span>
@@ -175,7 +174,7 @@ function Resumen({ s }: { s: ServicioDetalle }) {
       <div style={{ ...caja, background: 'var(--bg-sunk)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Badge variant={BADGE[s.estatus] ?? 'neutral'}>{s.estatus}</Badge>
+            <Badge variant={BADGE[s.estatus] ?? 'neutral'}>{s.estatus === 'En Curso' ? 'En curso' : s.estatus}</Badge>
             {s.alerta_sos && <Badge variant="danger"><Siren size={11} /> SOS activado</Badge>}
           </div>
           <p style={{ fontSize: 14, fontWeight: 700, margin: '6px 0 0' }}>{s.titulo}</p>

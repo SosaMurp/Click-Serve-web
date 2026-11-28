@@ -3,7 +3,6 @@ import { X, ShieldCheck, ShieldAlert, Check, Ban } from 'lucide-react'
 import { Button } from '@components/ui'
 import { toast } from '@components/ui/Toaster'
 import { mensajeDeError } from '@/lib/errores'
-import './modals.css'
 
 interface ValidationDecisionModalProps {
   isOpen: boolean

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate, Link } from 'react-router-dom'
 import { KeyRound, ArrowLeft } from 'lucide-react'
 import AuthLayout from '@components/layout/AuthLayout'
-import { Button, Input, Badge } from '@components/ui'
+import { Button, Input } from '@components/ui'
 import { verifyAdminLogin } from '@api/auth'
 import { useAuthStore } from '@store/authStore'
 import './auth.css'
@@ -70,23 +70,18 @@ export default function TwoFactorPage() {
 
   return (
     <AuthLayout
-      leftTitle={<>Seguridad<br /><em>Avanzada</em></>}
-      leftDescription="Protegiendo el acceso al panel centralizado de Click & Serve. Sistema de autenticación de dos factores activado."
+      leftTitle={<>Verificación en<br /><em>dos pasos</em></>}
+      leftDescription="Tu cuenta pide un código extra cada vez que entras, para que nadie más pueda usarla."
     >
       <div className="auth-form-header">
-        <h2 className="auth-form-title">Verificación 2FA</h2>
-        <p className="auth-form-subtitle">CÓDIGO DE SEGURIDAD REQUERIDO</p>
+        <h2 className="auth-form-title">Escribe el código</h2>
+        <p className="auth-form-subtitle">Te enviamos un código de 6 dígitos a <strong>{email}</strong>.</p>
       </div>
 
-      <Badge variant="online" dot>CÓDIGO ENVIADO AL CORREO</Badge>
-
       <form ref={formRef} className="auth-form" onSubmit={handleSubmit} noValidate>
-        <p className="auth-hint" style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
-          Hemos enviado un código de 6 dígitos a <br/><strong>{email}</strong>
-        </p>
 
         <Input
-          label="Código de Seguridad"
+          label="Código"
           type="text"
           placeholder="123456"
           value={code}
@@ -99,19 +94,19 @@ export default function TwoFactorPage() {
 
         {error && (
           <div className="auth-error-box">
-            <span>⚠</span> {error}
+            {error}
           </div>
         )}
 
         <Button type="submit" fullWidth loading={loading} size="lg">
-          VALIDAR ACCESO →
+          Entrar
         </Button>
       </form>
 
       <div className="auth-divider">
         <Link to="/login" replace>
           <Button variant="outline" fullWidth size="md">
-            <ArrowLeft size={16} style={{ marginRight: '8px' }} /> VOLVER AL INICIO
+            <ArrowLeft size={16} style={{ marginRight: '8px' }} /> Usar otra cuenta
           </Button>
         </Link>
       </div>

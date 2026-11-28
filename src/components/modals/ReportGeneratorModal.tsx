@@ -3,7 +3,6 @@ import { X, FileText, Download, Calendar, CheckSquare } from 'lucide-react'
 import { Button } from '@components/ui'
 import api from '../../api/axios'
 import { abrirImprimible, tablaHtml } from '../../utils/printable'
-import './modals.css'
 
 interface ReportGeneratorModalProps {
   isOpen: boolean
@@ -64,7 +63,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
         <div className="modal-header">
           <div className="modal-title-wrap">
             <h3 className="modal-title">Configuración de Reportes</h3>
-            <p className="modal-subtitle">EXPORTACIÓN DE DATOS DEL NODO</p>
+            <p className="modal-subtitle">Descarga los datos del periodo en un archivo</p>
           </div>
           <button className="modal-close-btn" onClick={onClose}>
             <X size={18} />
@@ -74,7 +73,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
         <div className="modal-body" style={{ gap: 16 }}>
           {/* Alcance Temporal (RF-95) */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Alcance Temporal del Archivo
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -109,7 +108,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
           {/* Dimensiones de Datos (RF-95) */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Dimensiones de Datos a Incluir
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -142,7 +141,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
           {/* Formato de Descarga (RF-96) */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Formato de Entrega
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -151,7 +150,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
                   key={fmt}
                   onClick={() => setFormat(fmt)}
                   style={{
-                    padding: '8px', borderRadius: 6, fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
+                    padding: '8px', borderRadius: 6, fontSize: 13, fontWeight: 550,
                     border: '1px solid', borderColor: format === fmt ? 'var(--text-dark)' : 'var(--border-strong)',
                     background: format === fmt ? 'var(--fill-dark, var(--text-dark))' : 'var(--surface, #fff)',
                     color: format === fmt ? '#fff' : 'var(--text-mid)', cursor: 'pointer'

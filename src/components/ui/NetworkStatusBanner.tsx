@@ -28,12 +28,12 @@ export function NetworkStatusBanner() {
       {!isOnline ? (
         <>
           <WifiOff size={15} />
-          <span>SIN CONEXIÓN A INTERNET — FUNCIONALIDAD LIMITADA</span>
+          <span>Sin conexión a internet. Algunas acciones no van a funcionar.</span>
         </>
       ) : (
         <>
           <AlertTriangle size={15} />
-          <span>SEÑAL DE RED DÉBIL DETECTADA — LAS OPERACIONES PUEDEN DEMORAR</span>
+          <span>La conexión está lenta. Las acciones pueden tardar más.</span>
         </>
       )}
     </div>

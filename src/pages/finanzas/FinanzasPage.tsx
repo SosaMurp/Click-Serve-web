@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, X, Check } from 'lucide-react'
+import { Download } from 'lucide-react'
 import PageHeader from '@components/ui/PageHeader'
 import MetricStrip from '@components/ui/MetricStrip'
 import WithdrawalDetailModal from '@components/modals/WithdrawalDetailModal'
@@ -21,7 +21,7 @@ function aRetiro(r: SolicitudRetiroRow) {
     motivoRechazo: r.motivo_rechazo,
     date: new Date(r.fecha_solicitud).toLocaleString(),
     name: `${r.nombre} ${r.apellido}`,
-    techId: `ID: #TEC-${r.id_usuario}`,
+    techId: `ID-${r.id_usuario}`,
     bank: r.banco || 'Desconocido',
     // La CLABE llega enmascarada desde el servidor (RNF-09)
     clabe: String(r.clabe || 'No especificada'),
@@ -101,14 +101,16 @@ export default function FinanzasPage() {
 
   return (
     <div className="fin-page fade-in">
-      <PageHeader title="Finanzas" sub="Retiros de técnicos e ingresos de la plataforma">
+      <PageHeader title="Pagos" sub="Retiros que piden los técnicos e ingresos de la plataforma">
         <button className="dash-export-btn" onClick={handleExportCSV}>
           <Download size={13} /> Exportar CSV
         </button>
-        <button className="fin-approve-batch" onClick={handleApproveBatch}
-          disabled={seleccionados.length === 0 || approveMutation.isPending}>
-          Aprobar seleccionados ({seleccionados.length})
-        </button>
+        {/* Solo aparece al marcar retiros: un botón deshabilitado no explica nada */}
+        {seleccionados.length > 0 && (
+          <button className="fin-approve-batch" onClick={handleApproveBatch} disabled={approveMutation.isPending}>
+            Autorizar {seleccionados.length} {seleccionados.length === 1 ? 'retiro' : 'retiros'}
+          </button>
+        )}
       </PageHeader>
 
       {/* Si una consulta falla se muestra "No disponible", nunca $0: un cero se leería como dato real */}
@@ -125,10 +127,10 @@ export default function FinanzasPage() {
       {/* Queue */}
       <div className="dash-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="fin-queue-header">
-          <h2 className="dash-card-title" style={{ padding: '16px 20px 0' }}>Solicitudes de retiro</h2>
+          <h2 className="dash-card-title">Solicitudes de retiro</h2>
           <div className="fin-filter-tabs" role="tablist" aria-label="Filtrar retiros">
+            <button type="button" role="tab" aria-selected={filter === 'pendientes'} className={`fin-filter-tab ${filter === 'pendientes' ? 'active' : ''}`} onClick={() => setFilter('pendientes')}>Por autorizar</button>
             <button type="button" role="tab" aria-selected={filter === 'todos'} className={`fin-filter-tab ${filter === 'todos' ? 'active' : ''}`} onClick={() => setFilter('todos')}>Todos</button>
-            <button type="button" role="tab" aria-selected={filter === 'pendientes'} className={`fin-filter-tab ${filter === 'pendientes' ? 'active' : ''}`} onClick={() => setFilter('pendientes')}>Pendientes</button>
           </div>
         </div>
 
@@ -188,14 +190,9 @@ export default function FinanzasPage() {
                   <td><p className="fin-amount">{row.amount}</p></td>
                   <td>
                     {row.estado === 'Pendiente' ? (
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="fin-btn-deny" onClick={() => handleOpenDetail(row)}>
-                          <X size={11} /> Denegar
-                        </button>
-                        <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
-                          <Check size={11} /> Autorizar
-                        </button>
-                      </div>
+                      <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
+                        Revisar
+                      </button>
                     ) : (
                       <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
                         {row.estado === 'Aprobado' ? 'AUTORIZADO' : 'RECHAZADO'}

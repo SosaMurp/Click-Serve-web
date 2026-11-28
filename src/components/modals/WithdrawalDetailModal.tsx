@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { X, CheckCircle, Ban } from 'lucide-react'
 import { Button, Badge } from '@components/ui'
-import './modals.css'
 
 interface WithdrawalDetailModalProps {
   isOpen: boolean
@@ -26,8 +25,8 @@ interface WithdrawalDetailModalProps {
 
 const ESTADO_BADGE = {
   Pendiente: { variant: 'warning', label: 'PENDIENTE DE AUTORIZACIÓN' },
-  Aprobado: { variant: 'success', label: 'TRANSFERENCIA AUTORIZADA' },
-  Rechazado: { variant: 'danger', label: 'RETIRO RECHAZADO' },
+  Aprobado: { variant: 'success', label: 'Transferencia autorizada' },
+  Rechazado: { variant: 'danger', label: 'Retiro rechazado' },
 } as const
 
 export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData: data, onApprove, onReject }: WithdrawalDetailModalProps) {
@@ -70,7 +69,7 @@ export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData:
 
         <div className="modal-body" style={{ gap: 16 }}>
           <div style={{ background: 'var(--bg-sunk, #F7F8F9)', padding: 16, borderRadius: 8, border: '1px solid var(--border-light, #E6E9EE)', textAlign: 'center' }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-mid)', textTransform: 'uppercase', margin: 0 }}>MONTO SOLICITADO</p>
+            <p style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', margin: 0 }}>Monto solicitado</p>
             <h2 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-dark)', margin: '4px 0' }}>{data.amount} MXN</h2>
             <Badge variant={badge.variant}>{badge.label}</Badge>
           </div>
@@ -98,8 +97,8 @@ export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData:
           </div>
 
           {rechazando && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-dark)' }}>
-              MOTIVO DEL RECHAZO
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 550, color: 'var(--text-dark)' }}>
+              Motivo del rechazo
               <textarea
                 value={motivo}
                 onChange={e => setMotivo(e.target.value)}
@@ -123,13 +122,13 @@ export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData:
                 loading={saving} disabled={!onReject || motivo.trim().length < 5}
                 onClick={() => onReject && run(() => onReject(data.realId, motivo.trim()), 'Rechazado')}
               >
-                <Ban size={13} /> CONFIRMAR RECHAZO
+                <Ban size={13} /> Confirmar rechazo
               </Button>
             </>
           ) : (
             <>
               <Button variant="outline" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => setRechazando(true)} disabled={!onReject || saving}>
-                <Ban size={13} /> DENEGAR RETIRO
+                <Ban size={13} /> Rechazar retiro
               </Button>
               <Button variant="primary" loading={saving} disabled={!onApprove}
                 onClick={() => onApprove && run(() => onApprove(data.realId), 'Aprobado')}>

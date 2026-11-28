@@ -6,7 +6,6 @@ import { useAuthStore } from '@store/authStore'
 import { toast } from '@components/ui/Toaster'
 import { contrasenaFuerte } from '@/lib/formatos'
 import { mensajeDeError } from '@/lib/errores'
-import '@components/modals/modals.css'
 import './perfil.css'
 
 // Interfaz para mapear lo que devuelve tu backend
@@ -17,16 +16,16 @@ interface SesionActiva {
   es_sesion_actual: boolean
 }
 
-// Función auxiliar para leer el User-Agent y asignar un icono y nombre legible
+// Del texto técnico del navegador (User-Agent) a algo legible: "Chrome en Windows"
 const parseDevice = (userAgent: string) => {
   const ua = userAgent.toLowerCase()
-  if (ua.includes('mobile') || ua.includes('android') || ua.includes('iphone')) {
-    return { icon: Smartphone, name: 'Dispositivo Móvil' }
-  }
-  if (ua.includes('mac') || ua.includes('windows')) {
-    return { icon: Monitor, name: 'Computadora de Escritorio' }
-  }
-  return { icon: Globe, name: 'Navegador Web' }
+  const movil = /mobile|android|iphone|ipad/.test(ua)
+  const sistema = ua.includes('windows') ? 'Windows' : ua.includes('android') ? 'Android' : /iphone|ipad/.test(ua) ? 'iPhone'
+    : ua.includes('mac os') ? 'Mac' : ua.includes('linux') ? 'Linux' : null
+  const navegador = ua.includes('edg/') ? 'Edge' : ua.includes('opr/') ? 'Opera' : ua.includes('firefox') ? 'Firefox'
+    : ua.includes('chrome') ? 'Chrome' : ua.includes('safari') ? 'Safari' : null
+  const name = navegador && sistema ? `${navegador} en ${sistema}` : navegador ?? sistema ?? 'Dispositivo desconocido'
+  return { icon: movil ? Smartphone : navegador || sistema ? Monitor : Globe, name }
 }
 
 export default function PerfilPage() {
@@ -138,8 +137,8 @@ export default function PerfilPage() {
       {/* Header */}
       <div className="dash-page-header">
         <div>
-          <h1 className="dash-page-title">Perfil administrativo</h1>
-          <p className="dash-page-sub">Gestión de cuenta y seguridad</p>
+          <h1 className="dash-page-title">Mi perfil</h1>
+          <p className="dash-page-sub">Tus datos y la seguridad de tu cuenta</p>
         </div>
       </div>
 
@@ -150,7 +149,7 @@ export default function PerfilPage() {
           <div className="dash-card">
             <div className="perfil-section-head">
               <Shield size={14} />
-              <p className="perfil-section-title">Identidad del operador</p>
+              <p className="perfil-section-title">Tus datos</p>
             </div>
 
             <div className="perfil-identity-row">
@@ -221,10 +220,10 @@ export default function PerfilPage() {
         <div className="dash-card perfil-devices-card">
           <div className="perfil-section-head">
             <Monitor size={14} />
-            <p className="perfil-section-title">Dispositivos activos</p>
+            <p className="perfil-section-title">Sesiones abiertas</p>
           </div>
           <p className="cfg-hint" style={{ marginTop: -6, marginBottom: 16 }}>
-            Monitorea tus conexiones recientes y revoca accesos sospechosos.
+            Dónde está abierta tu cuenta. Si no reconoces alguno, desconéctalo.
           </p>
 
           {loading ? (
@@ -247,10 +246,7 @@ export default function PerfilPage() {
                     <p className="perfil-device-name" title={sesion.dispositivo}>
                       {name}
                     </p>
-                    <p className="perfil-device-meta perfil-device-ua">
-                      {sesion.dispositivo}
-                    </p>
-                    <p className="perfil-device-meta">Iniciada: {fecha}</p>
+                    <p className="perfil-device-meta">Entró el {fecha}</p>
                   </div>
                   
                   <div className="perfil-device-right">

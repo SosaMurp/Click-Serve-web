@@ -151,7 +151,7 @@ function TicketChat({ id, onClose }: { id: number; onClose: () => void }) {
               </Button>
             ) : (
               <Button size="sm" variant="outline" loading={actualizar.isPending} onClick={() => cambiar({ estado: 'CERRADO' })}>
-                <Lock size={13} /> CERRAR CASO
+                <Lock size={13} /> Cerrar caso
               </Button>
             )}
           </div>
