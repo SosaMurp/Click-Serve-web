@@ -35,6 +35,7 @@ const NAV: NavItem[] = [
   { to: '/soporte',   icon: MessageSquare, label: 'Soporte',  pendientes: p => (p?.incidencias ?? 0) + (p?.tickets ?? 0), quePendiente: 'sin atender' },
 ]
 const CONFIG: NavItem = { to: '/configuracion', icon: Settings, label: 'Configuración' }
+const CLAVE_PLEGADO = 'cs-menu-plegado'
 
 /** Cierra un menú desplegable al hacer clic fuera o pulsar Escape */
 function useCierreFuera(abierto: boolean, ref: React.RefObject<HTMLElement | null>, cerrar: () => void) {
@@ -58,6 +59,8 @@ function Enlace({ item, pend }: { item: NavItem; pend: Pend }) {
       <Icon size={18} aria-hidden className="mx-link-ico" />
       <span className="mx-link-text">{label}</span>
       {n > 0 && <span className="mx-link-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}
+      {/* Con el menú plegado solo se ve el ícono: el nombre aparece al pasar el ratón o con el teclado */}
+      <span className="mx-tip" aria-hidden>{label}{n > 0 ? ` · ${n}` : ''}</span>
     </NavLink>
   )
 }
@@ -70,6 +73,19 @@ export default function DashboardLayout() {
   const user = useAuthStore(s => s.user)
   const pend = usePendientes().data
   const tema = useTema()
+
+  // ── Menú plegado (solo escritorio): se alterna con el logotipo y se recuerda entre visitas ──
+  const [plegado, setPlegado] = useState(() => {
+    try { return localStorage.getItem(CLAVE_PLEGADO) === '1' } catch { return false }
+  })
+  const alternarPlegado = () => {
+    // En pantallas chicas el menú se abre encima y siempre va completo
+    if (window.matchMedia('(max-width: 1023px)').matches) return
+    setPlegado(p => {
+      try { localStorage.setItem(CLAVE_PLEGADO, p ? '0' : '1') } catch { /* sin almacenamiento: dura hasta recargar */ }
+      return !p
+    })
+  }
 
   // ── Menú en pantallas chicas: se abre desde la barra superior y se cierra al cambiar de sección ──
   const [menuAbierto, setMenuAbierto] = useState(false)
@@ -114,9 +130,13 @@ export default function DashboardLayout() {
       {menuAbierto && <div className="mx-backdrop" onClick={() => setMenuAbierto(false)} aria-hidden />}
 
       {/* ── MENÚ LATERAL ── */}
-      <aside id="menu-principal" className={`mx-nav ${menuAbierto ? 'mx-nav--open' : ''}`} aria-label="Menú principal">
+      <aside id="menu-principal" className={`mx-nav ${menuAbierto ? 'mx-nav--open' : ''} ${plegado ? 'mx-nav--mini' : ''}`} aria-label="Menú principal">
         <div className="mx-brand">
-          <span className="mx-brand-logo" aria-hidden><LogoMark size={20} /></span>
+          <button type="button" className="mx-brand-logo" onClick={alternarPlegado}
+            aria-label={plegado ? 'Desplegar el menú' : 'Plegar el menú'} aria-expanded={!plegado} aria-controls="menu-principal"
+            title={plegado ? 'Desplegar el menú' : 'Plegar el menú'}>
+            <LogoMark size={20} />
+          </button>
           <span className="mx-brand-text">
             <span className="mx-brand-name">Click &amp; Serve</span>
             <span className="mx-brand-sub">Administración</span>
@@ -134,13 +154,15 @@ export default function DashboardLayout() {
 
         <div className="mx-account" ref={userRef}>
           <button type="button" className={`mx-acct-btn ${enPerfil ? 'mx-acct-btn--on' : ''}`} aria-haspopup="menu"
-            aria-expanded={userOpen} aria-label={`Mi cuenta: ${fullName}`} onClick={() => setUserOpen(o => !o)}>
+            aria-expanded={userOpen} aria-label={`Mi cuenta: ${fullName}`} onClick={() => setUserOpen(o => !o)}
+            title={plegado ? fullName : undefined}>
             <span className="mx-avatar" aria-hidden>{iniciales}</span>
-            <span className="mx-acct-who" aria-hidden>
+            {/* Si el nombre o el correo no caben, el texto completo queda en el aviso al pasar el ratón */}
+            <span className="mx-acct-who" aria-hidden title={`${fullName}\n${user?.correo ?? ''}`}>
               <span className="mx-acct-name">{fullName}</span>
               <span className="mx-acct-mail">{user?.correo ?? 'Administrador'}</span>
             </span>
-            <ChevronsUpDown size={15} aria-hidden className="mx-acct-chev" />
+            <ChevronsUpDown size={14} aria-hidden className="mx-acct-chev" />
           </button>
           {userOpen && (
             <div className="mx-menu mx-menu--acct" role="menu">

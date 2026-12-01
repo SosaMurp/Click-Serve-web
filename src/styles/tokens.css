@@ -111,7 +111,8 @@
   --shadow-lg: 0 20px 32px -8px rgba(16, 24, 40, .16), 0 6px 10px -4px rgba(16, 24, 40, .06);
 
   /* Medidas del armazón */
-  --nav-w: 240px;
+  --nav-w: 220px;       /* menú completo: lo justo para que no se corten los nombres */
+  --nav-w-mini: 68px;   /* menú plegado: solo íconos */
   --top-h: 0px;   /* sin barra superior en escritorio; 56px en pantallas chicas (shell.css) */
 
   --transition: .15s ease;
