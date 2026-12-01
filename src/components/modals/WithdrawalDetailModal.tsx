@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { X, CheckCircle, Ban } from 'lucide-react'
 import { Button, Badge } from '@components/ui'
+import { pedirClabeCompleta } from '../../hooks/useAdminQueries'
+import { toast } from '@components/ui/Toaster'
 
 interface WithdrawalDetailModalProps {
   isOpen: boolean
@@ -35,6 +37,15 @@ export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData:
   const [motivo, setMotivo] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [clabeCompleta, setClabeCompleta] = useState<string | null>(null)
+  const verClabe = async () => {
+    if (!data) return
+    try {
+      setClabeCompleta((await pedirClabeCompleta(data.realId)).clabe)
+    } catch {
+      toast.error('No se pudo consultar la cuenta completa.')
+    }
+  }
 
   if (!isOpen || !data) return null
 
@@ -85,7 +96,12 @@ export default function WithdrawalDetailModal({ isOpen, onClose, withdrawalData:
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-light, #E6E9EE)', paddingBottom: 6 }}>
               <span style={{ color: 'var(--text-mid)' }}>Cuenta CLABE:</span>
-              <strong style={{ fontFamily: 'monospace', color: 'var(--text-dark)' }}>{data.clabe}</strong>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontFamily: 'monospace', color: 'var(--text-dark)' }}>{clabeCompleta ?? data.clabe}</strong>
+                {estado === 'Pendiente' && !clabeCompleta && (
+                  <button type="button" className="sop-view-btn" onClick={verClabe}>Ver completa</button>
+                )}
+              </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6 }}>
               <span style={{ color: 'var(--text-mid)' }}>Solicitado:</span>

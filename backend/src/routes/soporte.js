@@ -2,7 +2,7 @@ const express = require('express');
 const { getPool, withTransaction } = require('../db/pool');
 const { auth } = require('../middleware/auth');
 const { ROL, requireRole } = require('../middleware/roles');
-const { fail, HttpError } = require('../lib/http');
+const { fail, HttpError, limitar } = require('../lib/http');
 const { audit } = require('../lib/audit');
 const { sanitizeText } = require('../lib/sanitize');
 const { saveFile, uploader, signFileUrl, DOCUMENT_TYPES } = require('../lib/files');
@@ -182,10 +182,10 @@ router.get('/api/admin/soporte/tickets', auth, requireRole(ROL.ADMIN), async (re
      LEFT JOIN solicitudes_servicio s ON s.id_solicitud = t.id_solicitud
      WHERE ($1 = '' OR ($1 = 'ACTIVOS' AND t.estado <> 'CERRADO') OR t.estado = $1)
      ORDER BY (t.estado = 'ESCALADO') DESC, CASE t.prioridad WHEN 'ALTA' THEN 0 WHEN 'MEDIA' THEN 1 ELSE 2 END, t.fecha_actualizacion DESC
-     LIMIT 300`,
+     LIMIT 301`,
     [estado]
   );
-  res.json({ tickets: rows });
+  res.json({ tickets: limitar(res, rows, 300) });
 });
 
 router.get('/api/admin/soporte/tickets/:id/mensajes', auth, requireRole(ROL.ADMIN), async (req, res) => {

@@ -136,6 +136,12 @@ export function useWithdrawals(status?: SolicitudRetiroRow['estado']) {
   })
 }
 
+/** Cuenta CLABE completa de un retiro pendiente (la lista solo trae la enmascarada). */
+export async function pedirClabeCompleta(id: number) {
+  const { data } = await api.get<{ clabe: string; banco: string | null }>(`/admin/retiros/${id}/cuenta`)
+  return data
+}
+
 export function useApproveWithdrawal() {
   const qc = useQueryClient()
   return useMutation({

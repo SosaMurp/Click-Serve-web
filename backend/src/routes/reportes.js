@@ -78,7 +78,7 @@ const DIMENSIONES = {
                  (SELECT COUNT(*)::int FROM documentos_usuario d WHERE d.id_usuario = u.id_usuario AND d.estado = 'EN_REVISION') AS documentos_pendientes,
                  to_char(u.fecha_revision AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS revision, u.motivo_rechazo
           FROM usuarios u
-          WHERE u.id_rol = 2 AND u.anonimizado = false AND u.fecha_registro::date >= $1::date AND u.fecha_registro::date < $2::date
+          WHERE u.id_rol = 2 AND u.anonimizado = false AND ${EN_RANGO('u.fecha_registro')}
           ORDER BY u.fecha_registro`,
   }],
 };

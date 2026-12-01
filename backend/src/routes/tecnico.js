@@ -328,7 +328,7 @@ router.patch('/api/admin/usuarios/:id/aprobar', auth, requireRole(ROL.ADMIN), as
   const { rows } = await db().query(
     `UPDATE usuarios SET identidad_verificada = true, estado_cuenta = 'APROBADO', estado = 'APROBADO',
             motivo_rechazo = NULL, fecha_revision = NOW()
-     WHERE id_usuario = $1 AND anonimizado = false RETURNING id_usuario`,
+     WHERE id_usuario = $1 AND id_rol <> 3 AND anonimizado = false RETURNING id_usuario`,
     [req.params.id]
   );
   if (!rows[0]) return fail(res, 404, 'NOT_FOUND', 'Usuario no encontrado.');

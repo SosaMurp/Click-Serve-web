@@ -2,7 +2,7 @@ const express = require('express');
 const { getPool, withTransaction } = require('../db/pool');
 const { auth } = require('../middleware/auth');
 const { ROL, requireRole } = require('../middleware/roles');
-const { fail, HttpError } = require('../lib/http');
+const { fail, HttpError, limitar } = require('../lib/http');
 const { audit } = require('../lib/audit');
 const { sanitizeText } = require('../lib/sanitize');
 const realtime = require('../lib/realtime');
@@ -166,10 +166,10 @@ router.get('/api/admin/incidencias', auth, requireRole(ROL.ADMIN), async (req, r
      ORDER BY (i.estado = 'ABIERTA') DESC,
               CASE i.prioridad WHEN 'ALTA' THEN 0 WHEN 'MEDIA' THEN 1 ELSE 2 END,
               i.fecha_creacion DESC
-     LIMIT 300`,
+     LIMIT 301`,
     [estado]
   );
-  res.json({ incidencias: rows });
+  res.json({ incidencias: limitar(res, rows, 300) });
 });
 
 // Clasifica (prioridad), anota y, si se pide, resuelve la incidencia en nombre de soporte.

@@ -22,7 +22,7 @@ function aRetiro(r: SolicitudRetiroRow) {
     name: `${r.nombre} ${r.apellido}`,
     techId: `ID-${r.id_usuario}`,
     bank: r.banco || 'Desconocido',
-    // La CLABE llega enmascarada desde el servidor (RNF-09)
+    // Tesorería necesita la CLABE completa para depositar; solo el panel de administrador la recibe
     clabe: String(r.clabe || 'No especificada'),
     amount: `$${Number(r.monto).toFixed(2)}`
   }

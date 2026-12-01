@@ -69,18 +69,6 @@ export async function requestRecovery(email: string) {
   return data
 }
 
-/** Verificar token de registro (4 dígitos) */
-export async function verifyToken(email: string, token: string) {
-  const { data } = await api.post('/verify-token', { email, token })
-  return data
-}
-
-/** Reenviar código de verificación */
-export async function resendCode(email: string) {
-  const { data } = await api.post('/resend-code', { email })
-  return data
-}
-
 /** Cambiar contraseña desde el perfil */
 export async function updatePassword(currentPassword: string, newPassword: string) {
   const { data } = await api.post<{ mensaje: string; token: string; debe_cambiar_contrasena: boolean }>('/update-password', {

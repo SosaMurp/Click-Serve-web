@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X, FileText, Download, AlertTriangle, Eye, Trash2, ShieldOff, ShieldCheck, ExternalLink, Send } from 'lucide-react'
 import { Badge, Button } from '@components/ui'
+import { useAuthStore } from '@store/authStore'
 import { fileUrl } from '@/lib/archivos'
 import {
   useExpediente, useSuspendUser, useReactivateUser, useDeleteUser, descargarExpediente,
@@ -48,6 +49,7 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
   const suspend = useSuspendUser()
   const reactivate = useReactivateUser()
   const remove = useDeleteUser()
+  const miId = useAuthStore(st => st.user?.id_usuario)
 
   if (!isOpen) return null
 
@@ -55,6 +57,8 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
   const estado = (exp?.estado_cuenta || '').toUpperCase()
   const suspendido = estado === 'SUSPENDIDO'
   const esTecnico = exp?.id_rol === 2
+  const esAdmin = exp?.id_rol === 3
+  const esPropia = userId != null && userId === miId
 
   const accion = async (fn: () => Promise<unknown>, ok: string) => {
     setMensaje(null)
@@ -82,7 +86,7 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
       <div className="modal-container modal-container--lg modal-container--fixed fade-in">
         <div className="modal-header">
           <div className="modal-title-wrap">
-            <h3 className="modal-title">{onResolve ? 'Solicitud de técnico' : esTecnico ? 'Perfil del técnico' : 'Perfil del cliente'}</h3>
+            <h3 className="modal-title">{onResolve ? 'Solicitud de técnico' : !exp ? 'Perfil' : esTecnico ? 'Perfil del técnico' : esAdmin ? 'Perfil del administrador' : 'Perfil del cliente'}</h3>
             <p className="modal-subtitle">{nombre}</p>
           </div>
           <button className="modal-close-btn" onClick={onClose}><X size={18} /></button>
@@ -91,7 +95,7 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
         <div className="modal-tabs" role="tablist" aria-label="Secciones del expediente">
           {(onResolve
             ? [['documentos', 'Documentos'], ['perfil', 'Datos']] as const
-            : [['perfil', 'Datos'], ['documentos', 'Documentos'], ['acciones', 'Cuenta']] as const).map(([k, label]) => (
+            : [['perfil', 'Datos'], ['documentos', 'Documentos'], ['acciones', 'Cuenta']] as const).filter(([k]) => !(esAdmin && k === 'documentos')).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={activeTab === k}
               className={`modal-tab-btn ${activeTab === k ? 'modal-tab-btn--active' : ''}`} onClick={() => setActiveTab(k)}>
               {label}
@@ -120,10 +124,10 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <h4 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{nombre}</h4>
-                    <Badge variant={suspendido ? 'danger' : exp.identidad_verificada ? 'success' : 'warning'}>
-                      {suspendido ? 'Suspendido' : exp.identidad_verificada ? 'Verificado' : estado || 'Pendiente'}
+                    <Badge variant={suspendido ? 'danger' : esAdmin || exp.identidad_verificada ? 'success' : 'warning'}>
+                      {suspendido ? 'Suspendido' : esAdmin ? 'Activo' : exp.identidad_verificada ? 'Verificado' : estado || 'Pendiente'}
                     </Badge>
-                    {exp.verificado_sep && <Badge variant="info">Cédula verificada</Badge>}
+                    {esTecnico && exp.verificado_sep && <Badge variant="info">Cédula verificada</Badge>}
                   </div>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-mid)' }}>
                     {exp.correo} · {exp.telefono ? formatearTelefono(exp.telefono) : 'Sin teléfono'} · Registro: {fecha(exp.fecha_registro)}
@@ -225,6 +229,7 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
                 </Button>
               </div>
 
+              {exp?.id_rol !== 3 && (
               <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <h5 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Enviar mensaje</h5>
@@ -234,7 +239,12 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
                   <Send size={13} /> Escribir
                 </Button>
               </div>
+              )}
 
+              {esPropia ? (
+                <p style={{ fontSize: 12, color: 'var(--text-mid)', margin: 0 }}>Esta es tu cuenta: no puedes suspenderla ni darla de baja desde aquí.</p>
+              ) : (
+                <>
               <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <h5 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>{suspendido ? 'Cuenta suspendida' : 'Suspender cuenta'}</h5>
@@ -284,6 +294,8 @@ export default function TechProfileModal({ isOpen, onClose, userId, pestanaInici
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
           )}
         </div>

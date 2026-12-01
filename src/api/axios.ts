@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore'
 import { appNavigate } from '../lib/navigation'
 import { queryClient } from '../config/queryClient'
 import { env } from '../config/env'
+import { toast } from '../components/ui/Toaster'
 
 /**
  * Instancia global de Axios para Click & Serve Admin.
@@ -30,7 +31,13 @@ api.interceptors.request.use((config) => {
 })
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // El servidor corta las listas largas; se avisa en vez de mostrarlas incompletas sin decir nada.
+    if (response.headers?.['x-lista-incompleta'] === 'true') {
+      toast.info('La lista es muy larga y solo se muestran los más recientes. Usa la búsqueda o los filtros para encontrar el resto.')
+    }
+    return response
+  },
   (error) => {
     const status = error.response?.status
     const url = String(error.config?.url || '')

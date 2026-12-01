@@ -47,4 +47,12 @@ function notFound(req, res) {
   return fail(res, 404, 'NOT_FOUND', 'Recurso no encontrado.');
 }
 
-module.exports = { HttpError, fail, requireFields, errorHandler, notFound };
+// Consultas con LIMIT n+1: si llega la fila extra la lista estaba incompleta; se avisa en un encabezado
+// (el panel lo muestra) en vez de cortar en silencio.
+function limitar(res, rows, limite) {
+  if (rows.length <= limite) return rows;
+  res.set('X-Lista-Incompleta', 'true');
+  return rows.slice(0, limite);
+}
+
+module.exports = { limitar, HttpError, fail, requireFields, errorHandler, notFound };

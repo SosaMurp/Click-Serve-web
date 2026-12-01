@@ -24,6 +24,8 @@ const STEPS = [
 async function migrate(pool = getPool(), { silent = false } = {}) {
   const client = await pool.connect();
   try {
+    // Candado de sesión: dos instancias arrancando a la vez no aplican la misma migración dos veces.
+    await client.query('SELECT pg_advisory_lock(727001)');
     await client.query(
       'CREATE TABLE IF NOT EXISTS schema_migraciones (id VARCHAR(80) PRIMARY KEY, aplicada TIMESTAMPTZ NOT NULL DEFAULT NOW())'
     );
@@ -54,6 +56,7 @@ async function migrate(pool = getPool(), { silent = false } = {}) {
       if (!silent) console.log(`Migración aplicada: ${step.id}`);
     }
   } finally {
+    await client.query('SELECT pg_advisory_unlock(727001)').catch(() => {});
     client.release();
   }
 }

@@ -83,11 +83,23 @@ async function api(base, method, path, { token, body, headers = {}, form } = {})
 }
 
 async function login(base, user) {
+  if (user.rol === 3) return loginAdmin(base, user);
   const res = await api(base, 'POST', '/api/login', { body: { email: user.email, password: user.password } });
   if (res.status !== 200 || !res.body.token) {
     throw new Error(`login falló (${res.status}): ${JSON.stringify(res.body)}`);
   }
   return res.body.token;
+}
+
+// Flujo del panel: contraseña y luego el código que llegó por correo (outbox de pruebas).
+async function loginAdmin(base, user) {
+  const { outbox } = require('../src/lib/mailer');
+  const paso1 = await api(base, 'POST', '/api/login-admin', { body: { email: user.email, password: user.password } });
+  if (paso1.status !== 200) throw new Error(`login-admin falló (${paso1.status}): ${JSON.stringify(paso1.body)}`);
+  const code = outbox.filter((m) => m.to === user.email).at(-1).code;
+  const paso2 = await api(base, 'POST', '/api/verify-login-admin', { body: { email: user.email, token: code } });
+  if (paso2.status !== 200 || !paso2.body.token) throw new Error(`verify-login-admin falló (${paso2.status}): ${JSON.stringify(paso2.body)}`);
+  return paso2.body.token;
 }
 
 function idem() {

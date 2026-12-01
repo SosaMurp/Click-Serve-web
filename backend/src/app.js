@@ -20,7 +20,7 @@ function securityHeaders(_req, res, next) {
 function corsOptions() {
   const allowed = String(process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
-    exposedHeaders: ['Idempotent-Replay', 'Retry-After'],
+    exposedHeaders: ['Idempotent-Replay', 'Retry-After', 'X-Lista-Incompleta'],
     origin: allowed.length ? (origin, cb) => cb(null, !origin || allowed.includes(origin)) : true,
   };
 }

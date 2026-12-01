@@ -9,7 +9,6 @@ import TwoFactorPage from '@pages/auth/TwoFactorPage'
 import RecoverPasswordPage from '@pages/auth/RecoverPasswordPage'
 import CambiarContrasenaPage from '@pages/auth/CambiarContrasenaPage'
 import RegisterPage from '@pages/auth/RegisterPage'
-import RequestSentPage from '@pages/auth/RequestSentPage'
 import DashboardLayout from '@components/layout/DashboardLayout'
 
 // Cada sección del panel se descarga al abrirla: Leaflet (mapa) y Recharts (tablero) no se bajan
@@ -47,7 +46,6 @@ export default function App() {
         <Route element={<GuestRoute />}>
           <Route path="/login"         element={<LoginPage />} />
           <Route path="/register"      element={<RegisterPage />} />
-          <Route path="/register/sent" element={<RequestSentPage />} />
           <Route path="/verify-2fa"    element={<TwoFactorPage />} />
           <Route path="/recover"       element={<RecoverPasswordPage />} />
         </Route>

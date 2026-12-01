@@ -461,3 +461,39 @@ test('recuperar la contraseña también quita la obligación de cambiar la tempo
   assert.equal((await api(server.url, 'POST', '/api/login-admin', { body: { email, password: 'Propia#2026x' } })).status, 200);
   assert.equal((await getPool().query('SELECT debe_cambiar_contrasena FROM usuarios WHERE correo = $1', [email])).rows[0].debe_cambiar_contrasena, false);
 });
+
+test('se puede suspender y dar de baja a otro administrador, pero no al último activo', async () => {
+  const admin = await as(3);
+  const otro = await createUser({ rol: 3 });
+  assert.equal((await api(server.url, 'POST', `/api/admin/users/${otro.id}/suspend`, { token: admin.token })).status, 200);
+  assert.equal((await api(server.url, 'POST', `/api/admin/users/${otro.id}/reactivate`, { token: admin.token })).status, 200);
+  assert.equal((await api(server.url, 'DELETE', `/api/admin/users/${otro.id}`, { token: admin.token, body: { password: admin.password } })).status, 200);
+  const fila = (await getPool().query('SELECT anonimizado FROM usuarios WHERE id_usuario = $1', [otro.id])).rows[0];
+  assert.equal(fila.anonimizado, true);
+  // Con un solo administrador activo (quien actúa) no queda a quién suspender o borrar que lo deje sin panel:
+  // la protección se prueba directamente contra la única otra cuenta activa.
+  await getPool().query("UPDATE usuarios SET estado_cuenta = 'SUSPENDIDO' WHERE id_rol = 3 AND id_usuario <> $1", [admin.id]);
+  const solo = await createUser({ rol: 3 });
+  await getPool().query("UPDATE usuarios SET estado_cuenta = 'SUSPENDIDO' WHERE id_rol = 3 AND id_usuario <> $1", [admin.id]);
+  await getPool().query("UPDATE usuarios SET estado_cuenta = 'Activo' WHERE id_usuario = $1", [solo.id]);
+  await getPool().query("UPDATE usuarios SET estado_cuenta = 'SUSPENDIDO' WHERE id_usuario = $1", [admin.id]);
+  const res = await api(server.url, 'POST', `/api/admin/users/${solo.id}/suspend`, { token: admin.token });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, 'LAST_ADMIN');
+});
+
+test('un administrador no puede iniciar sesión por /api/login (solo por el panel con código)', async () => {
+  const admin = await createUser({ rol: 3 });
+  const res = await api(server.url, 'POST', '/api/login', { body: { email: admin.email, password: admin.password } });
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, 'ROLE_FORBIDDEN');
+  assert.equal(res.body.token, undefined);
+});
+
+test('el inicio de sesión del panel actualiza la última conexión del administrador', async () => {
+  const admin = await createUser({ rol: 3 });
+  await getPool().query("UPDATE usuarios SET ultima_conexion = NOW() - INTERVAL '10 days' WHERE id_usuario = $1", [admin.id]);
+  await login(server.url, admin);
+  const { rows } = await getPool().query("SELECT ultima_conexion > NOW() - INTERVAL '1 minute' AS reciente FROM usuarios WHERE id_usuario = $1", [admin.id]);
+  assert.equal(rows[0].reciente, true);
+});

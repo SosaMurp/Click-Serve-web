@@ -107,6 +107,10 @@ router.post('/api/login', loginLimiter, async (req, res) => {
     audit(req, 'LOGIN_FALLIDO', 'usuario', user?.id_usuario ?? null, { email });
     return fail(res, 401, 'INVALID_CREDENTIALS', INVALID);
   }
+  // Los administradores solo entran por /api/login-admin (con código por correo y las reglas de la contraseña temporal).
+  if (Number(user.id_rol) === 3) {
+    return fail(res, 403, 'ROLE_FORBIDDEN', 'Las cuentas de administrador inician sesión desde el panel web.');
+  }
   return finishLogin(req, res, user);
 });
 
@@ -440,6 +444,7 @@ router.post('/api/verify-login-admin', codeLimiter, async (req, res) => {
   if (user.debe_cambiar_contrasena) {
     await getPool().query('UPDATE usuarios SET contrasena_temporal_expira = NULL WHERE id_usuario = $1', [user.id_usuario]);
   }
+  await getPool().query('UPDATE usuarios SET ultima_conexion = NOW() WHERE id_usuario = $1', [user.id_usuario]);
   const { rows } = await getPool().query(
     'INSERT INTO sesiones_activas (id_usuario, id_rol, dispositivo) VALUES ($1, 3, $2) RETURNING id_sesion',
     [user.id_usuario, String(req.headers['user-agent'] || 'Panel Web Administrativo').slice(0, 255)]
