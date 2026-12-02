@@ -82,3 +82,26 @@ test('servicio biométrico caído responde 503 sin aprobar', async () => {
     process.env.BIOMETRIC_SERVICE_URL = prev;
   }
 });
+
+test('la sensibilidad configurada en el panel cambia el umbral de coincidencia facial (RF-98)', async () => {
+  const admin = await createUser({ rol: 3 });
+  const config = (sensibilidad_ia) => getPool().query(
+    `INSERT INTO configuracion_plataforma (id, sensibilidad_ia) VALUES (1, $1)
+     ON CONFLICT (id) DO UPDATE SET sensibilidad_ia = EXCLUDED.sensibilidad_ia`, [sensibilidad_ia]);
+  const { invalidateConfig } = require('../src/services/config');
+  const comparar = async () => {
+    const t = await tecnicoConRostro();
+    const v = await api(server.url, 'POST', '/api/biometria/solicitar', { token: t.token });
+    return api(server.url, 'POST', `/api/biometria/${v.body.verificacion.id_verificacion}/compare`, { token: t.token, form: liveForm() });
+  };
+  void admin;
+  modelo = { match: true, distance: 0.45, confidence: 0.8 };
+  await config('Alta'); invalidateConfig();
+  assert.equal((await comparar()).body.estado, 'RECHAZADO', 'con sensibilidad Alta 0.45 ya no coincide');
+  await config('Media'); invalidateConfig();
+  assert.equal((await comparar()).body.estado, 'APROBADO');
+  modelo = { match: false, distance: 0.52, confidence: 0.4 };
+  await config('Baja'); invalidateConfig();
+  assert.equal((await comparar()).body.estado, 'APROBADO', 'con sensibilidad Baja 0.52 sí coincide');
+  modelo = { match: true, distance: 0.31, confidence: 0.92 };
+});

@@ -497,3 +497,14 @@ test('el inicio de sesión del panel actualiza la última conexión del administ
   const { rows } = await getPool().query("SELECT ultima_conexion > NOW() - INTERVAL '1 minute' AS reciente FROM usuarios WHERE id_usuario = $1", [admin.id]);
   assert.equal(rows[0].reciente, true);
 });
+
+test('reportes: el PDF se genera en el servidor como archivo descargable', async () => {
+  const admin = await as(3);
+  const pdf = await fetch(`${server.url}/api/admin/reportes?alcance=7d&dimensiones=servicios,finanzas&formato=pdf`, { headers: { Authorization: `Bearer ${admin.token}` } });
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.match(pdf.headers.get('content-disposition'), /\.pdf"/);
+  const cuerpo = Buffer.from(await pdf.arrayBuffer());
+  assert.equal(cuerpo.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(cuerpo.length > 800);
+});

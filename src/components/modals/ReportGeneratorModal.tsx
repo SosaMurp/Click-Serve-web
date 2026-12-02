@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { X, FileText, Download, Calendar, CheckSquare } from 'lucide-react'
 import { Button } from '@components/ui'
 import api from '../../api/axios'
-import { abrirImprimible, tablaHtml } from '../../utils/printable'
 
 interface ReportGeneratorModalProps {
   isOpen: boolean
@@ -24,8 +23,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
   if (!isOpen) return null
 
-  // RF-95/96: el servidor arma el archivo con los datos reales (CSV por partes, Excel con una hoja por
-  // dimensión). El PDF se genera con la impresión del navegador a partir de los mismos datos.
+  // RF-95/96: el servidor arma el archivo (CSV por partes, Excel con una hoja por dimensión o PDF) con los datos reales.
   const handleGenerate = async () => {
     setError('')
     const dims = Object.entries(dimensions).filter(([, v]) => v).map(([k]) => k)
@@ -34,21 +32,14 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
     const params = { alcance: timeframe, dimensiones: dims.join(','), desde: desde || undefined, hasta: hasta || undefined }
     setLoading(true)
     try {
-      if (format === 'pdf') {
-        const { data } = await api.get<{ alcance: string; generado: string; hojas: { hoja: string; columnas: string[]; filas: unknown[][] }[] }>(
-          '/admin/reportes', { params: { ...params, formato: 'json' } })
-        abrirImprimible('Reporte de operación', `${data.alcance} · generado ${new Date(data.generado).toLocaleString('es-MX')}`,
-          data.hojas.map(h => `<h2>${h.hoja} (${h.filas.length})</h2>${tablaHtml(h.columnas, h.filas)}`).join(''))
-      } else {
-        const res = await api.get<Blob>('/admin/reportes', { params: { ...params, formato: format }, responseType: 'blob', timeout: 60000 })
-        const nombre = /filename="([^"]+)"/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `Reporte_ClickServe.${format}`
-        const url = URL.createObjectURL(res.data)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = nombre
-        link.click()
-        URL.revokeObjectURL(url)
-      }
+      const res = await api.get<Blob>('/admin/reportes', { params: { ...params, formato: format }, responseType: 'blob', timeout: 60000 })
+      const nombre = /filename="([^"]+)"/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `Reporte_ClickServe.${format}`
+      const url = URL.createObjectURL(res.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = nombre
+      link.click()
+      URL.revokeObjectURL(url)
       onClose()
     } catch {
       setError('No se pudo generar el reporte. Revisa el rango de fechas e intenta de nuevo.')
