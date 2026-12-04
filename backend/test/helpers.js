@@ -59,7 +59,7 @@ async function createUser({ rol = 1, aprobado = true, password = 'Prueba#2026', 
       hash,
       rol,
       aprobado ? 'APROBADO' : 'pendiente',
-      aprobado ? 'Activo' : 'pendiente',
+      aprobado ? 'Activo' : 'En revisión', // 'pendiente' = correo sin verificar (no inicia sesión)
       aprobado,
       latitud ?? null,
       longitud ?? null,

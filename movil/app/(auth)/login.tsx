@@ -43,6 +43,11 @@ export default function Login() {
     try {
       await finish(await call(), correo);
     } catch (e) {
+      // La cuenta se creó pero falta el código del correo: se abre la pantalla para escribirlo.
+      if (e instanceof ApiError && e.code === 'EMAIL_NOT_VERIFIED') {
+        router.push({ pathname: '/verificar', params: { email: correo } });
+        return;
+      }
       setError(e instanceof ApiError && e.code === 'RATE_LIMITED' ? e.message : errorMessage(e));
     } finally {
       setLoading(false);

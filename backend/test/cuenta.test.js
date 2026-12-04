@@ -73,6 +73,31 @@ test('registro, verificación con código y sesión iniciada', async () => {
   assert.deepEqual(docs.rows.map((r) => r.tipo), ['INE_FRENTE', 'INE_REVERSO', 'ROSTRO']);
 });
 
+test('sin el código del correo la cuenta no inicia sesión: se manda un código nuevo', async () => {
+  const { form, data } = registroForm();
+  // IP propia para no gastar el límite de registros por hora que usan las demás pruebas.
+  const reg = await api(server.url, 'POST', '/api/register', { form, headers: { 'X-Forwarded-For': '10.7.7.7' } });
+  assert.equal(reg.status, 201);
+  const primero = lastCode(data.email);
+  const intento = await api(server.url, 'POST', '/api/login', { body: { email: data.email, password: data.password } });
+  assert.equal(intento.status, 403);
+  assert.equal(intento.body.code, 'EMAIL_NOT_VERIFIED');
+  assert.equal(intento.body.email, data.email);
+  assert.ok(!intento.body.token);
+  const nuevo = lastCode(data.email);
+  assert.match(nuevo, /^\d{6}$/);
+  // El código anterior deja de servir; con el nuevo se activa la cuenta y ya puede entrar.
+  if (nuevo !== primero) {
+    const viejo = await api(server.url, 'POST', '/api/verify-token', { body: { email: data.email, token: primero } });
+    assert.equal(viejo.status, 400);
+  }
+  const ok = await api(server.url, 'POST', '/api/verify-token', { body: { email: data.email, token: nuevo } });
+  assert.equal(ok.status, 200);
+  const entra = await api(server.url, 'POST', '/api/login', { body: { email: data.email, password: data.password } });
+  assert.equal(entra.status, 200);
+  assert.ok(entra.body.token);
+});
+
 test('un técnico recién verificado queda pendiente de aprobación', async () => {
   const { form, data } = registroForm({ perfil: '2' });
   await api(server.url, 'POST', '/api/register', { form });

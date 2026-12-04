@@ -118,6 +118,16 @@ router.post('/api/login', loginLimiter, async (req, res) => {
     return fail(res, 401, 'INVALID_CREDENTIALS', INVALID);
   }
   await rehashSiHaceFalta(user, password);
+  // Cuenta creada pero sin verificar el correo: no abre sesión. Se manda un código nuevo (el mismo envío
+  // por correo que usa el panel) y la app pide ese código antes de entrar.
+  if (String(user.estado_cuenta || '').toLowerCase() === 'pendiente' && Number(user.id_rol) !== 3) {
+    const code = await issueCode(getPool(), user.id_usuario, 'registro');
+    await sendCode({ canal: 'EMAIL', usuario: user, code, titulo: 'Verifica tu cuenta', texto: 'Ingresa este código en la app para activar tu cuenta.' });
+    return res.status(403).json({
+      code: 'EMAIL_NOT_VERIFIED', email: user.correo,
+      error: 'Verifica tu correo para terminar de crear tu cuenta. Te enviamos un código nuevo.',
+    });
+  }
   return finishLogin(req, res, user);
 });
 
