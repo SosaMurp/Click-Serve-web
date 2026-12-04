@@ -17,5 +17,10 @@ export function useResumenTecnico() {
 export function useTrabajos(vista: Vista) {
   const loader = useLoader(() => solicitudesApi.delTecnico(vista), [vista]);
   useRealtime(LIST_EVENTS, () => loader.reload());
+  // Otro técnico la aceptó: se quita al momento (sin esperar la recarga) del mapa y de la lista.
+  useRealtime('solicitud.tomada', (d: { id_solicitud: number }) => {
+    if (vista !== 'nuevas') return;
+    loader.setData((prev) => (prev ? { ...prev, solicitudes: prev.solicitudes.filter((x) => x.id_solicitud !== d.id_solicitud) } : prev));
+  });
   return loader;
 }

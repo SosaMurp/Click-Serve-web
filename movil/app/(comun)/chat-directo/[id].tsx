@@ -12,6 +12,7 @@ import { useSession } from '@/src/state/session';
 import { ChatThread } from '@/src/features/chat/ChatThread';
 import { GarantiaBanner, PoliticasChatModal } from '@/src/features/chat/ChatSeguro';
 import { avisarSancion } from '@/src/features/account/SancionesHost';
+import { dialog } from '@/src/ui/dialog';
 import { toast } from '@/src/ui/toast';
 
 // Mensajes directos con un técnico (o cliente), sin solicitud de por medio.
@@ -60,7 +61,12 @@ export default function ChatDirecto() {
       avisarSancion(filtrado?.sancion);
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'CHAT_POLICY_REQUIRED') setAceptadas(false);
+      if (e instanceof ApiError && e.code === 'IMAGE_BLOCKED') {
+        // La foto traía un teléfono, correo o red social: no se envió (y cuenta en la escala de sanciones).
+        setAviso(true);
+        dialog.alert('No enviamos la foto', e.message);
+        avisarSancion((e.data as { sancion?: Parameters<typeof avisarSancion>[0] } | undefined)?.sancion);
+      } else if (e instanceof ApiError && e.code === 'CHAT_POLICY_REQUIRED') setAceptadas(false);
       else if (e instanceof ApiError && e.code === 'CHAT_DIRECTO_LIMITE') setRestantes(0);
       else toast.error(errorMessage(e));
       return false;

@@ -42,6 +42,8 @@ router.put('/api/usuarios/perfil', auth, async (req, res) => {
     const telefono = normalizePhoneMx(b.telefono);
     if (!telefono) return fail(res, 400, 'VALIDATION_ERROR', 'Escribe un teléfono de 10 dígitos, por ejemplo 753 123 4567.', { field: 'telefono' });
     set('telefono', telefono);
+    // Un número nuevo se tiene que volver a verificar con código.
+    if (telefono !== req.user.telefono) updates.push('telefono_verificado = CASE WHEN telefono IS DISTINCT FROM $' + values.length + '::varchar THEN NULL ELSE telefono_verificado END');
   }
   if (b.bio !== undefined) set('bio', sanitizeText(b.bio, 500) || null);
 

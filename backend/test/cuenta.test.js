@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { resetDb, startServer, createUser, api, login, getPool, closePool } = require('./helpers');
+const { resetDb, startServer, createUser, api, login, getPool, closePool, idem } = require('./helpers');
 const { totp, generateSecret } = require('../src/lib/totp');
 const { outbox } = require('../src/lib/mailer');
 const { signTicket, registroKey, sha256 } = require('../src/lib/ine/ticket');
@@ -28,6 +28,7 @@ function registroForm(overrides = {}) {
   form.append('ine_frente', png(), 'frente.png');
   form.append('ine_reverso', png(), 'reverso.png');
   form.append('rostro', png(), 'rostro.png');
+  if (!overrides.sinVida) form.append('ticket_rostro', signTicket({ tipo: 'rostro', hash: sha256(PNG), vida: true }));
   return { form, data };
 }
 
@@ -285,4 +286,44 @@ test('perfil: un nombre con números o símbolos responde 400', async () => {
   const res = await api(server.url, 'PUT', '/api/usuarios/perfil', { token, body: { nombre: 'Rosa_99' } });
   assert.equal(res.status, 400);
   assert.equal(res.body.field, 'nombre');
+});
+
+test('registro sin prueba de vida del rostro se rechaza', async () => {
+  const { form } = registroForm({ sinVida: true });
+  const res = await api(server.url, 'POST', '/api/register', { form });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.code, 'LIVENESS_REQUIRED');
+});
+
+test('teléfono: código por SMS, verificación y se reinicia al cambiar el número', async () => {
+  const u = await createUser({ rol: 1, telefonoVerificado: false });
+  const token = await login(server.url, u);
+  let me = await api(server.url, 'GET', '/api/me', { token });
+  assert.equal(me.body.usuario.telefono_verificado, false);
+
+  // Sin teléfono verificado no puede pedir un servicio.
+  const pedir = await api(server.url, 'POST', '/api/solicitudes', {
+    token, headers: idem(),
+    body: { categoria: 'ELECTRICIDAD', descripcion: 'El contacto de la cocina hace chispa.', direccion: 'Calle Uno 123, Centro' },
+  });
+  assert.equal(pedir.body.code, 'PHONE_UNVERIFIED');
+
+  await getPool().query("UPDATE usuarios SET telefono = '7531112233' WHERE id_usuario = $1", [u.id]);
+  const envio = await api(server.url, 'POST', '/api/telefono/codigo', { token });
+  assert.equal(envio.status, 200);
+  assert.match(envio.body.telefono, /2233$/);
+  const sms = [...outbox].reverse().find((m) => m.canal === 'SMS' && m.to === '7531112233');
+  assert.ok(sms?.code);
+  assert.equal((await api(server.url, 'POST', '/api/telefono/verificar', { token, body: { codigo: '000000' === sms.code ? '111111' : '000000' } })).status, 400);
+  const ok = await api(server.url, 'POST', '/api/telefono/verificar', { token, body: { codigo: sms.code } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.usuario.telefono_verificado, true);
+
+  // Cambiar a otro número lo deja sin verificar; guardar el mismo no.
+  await api(server.url, 'PUT', '/api/usuarios/perfil', { token, body: { telefono: '7531112233' } });
+  me = await api(server.url, 'GET', '/api/me', { token });
+  assert.equal(me.body.usuario.telefono_verificado, true);
+  await api(server.url, 'PUT', '/api/usuarios/perfil', { token, body: { telefono: '7539998877' } });
+  me = await api(server.url, 'GET', '/api/me', { token });
+  assert.equal(me.body.usuario.telefono_verificado, false);
 });

@@ -9,6 +9,7 @@ import { filterNameInput, formatPhone, isPhoneMx, normalizePersonName, phoneDigi
 import { formatDate } from '@/src/lib/format';
 import { hapticSuccess, MediaPermissionError, pickImages } from '@/src/lib/media';
 import { useSession } from '@/src/state/session';
+import { abrirVerificacionTelefono } from '@/src/features/account/TelefonoHost';
 import { toast } from '@/src/ui/toast';
 
 type Field = 'nombre' | 'apellido' | 'telefono' | 'bio';
@@ -90,7 +91,11 @@ export default function DatosPersonales() {
           <TextField label="Apellido" value={f.apellido} onChangeText={set('apellido')} error={errors.apellido} maxLength={60} autoComplete="family-name" />
         </>
       )}
-      <TextField label="Teléfono" value={formatPhone(f.telefono)} onChangeText={set('telefono')} error={errors.telefono} keyboardType="phone-pad" icon="phone" maxLength={18} autoComplete="tel" />
+      <TextField label="Teléfono" value={formatPhone(f.telefono)} onChangeText={set('telefono')} error={errors.telefono} keyboardType="phone-pad" icon="phone" maxLength={18} autoComplete="tel"
+        helper={user.telefono && f.telefono === user.telefono ? (user.telefono_verificado ? 'Número verificado.' : 'Número sin verificar.') : f.telefono ? 'Al guardar un número nuevo tendrás que verificarlo con un código por SMS.' : undefined} />
+      {user.telefono && f.telefono === user.telefono && user.telefono_verificado === false ? (
+        <Button title="Verificar mi número" icon="smartphone" variant="tonal" onPress={abrirVerificacionTelefono} full style={styles.verify} />
+      ) : null}
       {user.rol === 'tecnico' ? (
         <TextField label="Sobre mí" value={f.bio} onChangeText={set('bio')} multiline maxLength={500} counter placeholder="Experiencia, especialidades y forma de trabajo" />
       ) : null}
@@ -128,5 +133,6 @@ const styles = StyleSheet.create({
   camera: { position: 'absolute', right: 2, bottom: 2, width: 36, height: 36, borderRadius: 18, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: color.ground },
   readonly: { marginTop: space.md, gap: 2 },
   mt: { marginTop: space.md },
+  verify: { marginBottom: space.md },
   sheet: { gap: space.sm, paddingBottom: space.md },
 });

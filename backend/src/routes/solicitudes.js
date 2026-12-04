@@ -17,10 +17,11 @@ const { nowMx } = require('../lib/dates');
 const { getConfig } = require('../services/config');
 const asignacion = require('../services/asignacion');
 const sanciones = require('../services/sanciones');
-const { filtroChatSeguro } = require('../middleware/chatFilter');
+const { filtroChatSeguro, filtroImagenChat } = require('../middleware/chatFilter');
 const { custodiaRetenida, marcarReembolso, liberar: liberarCustodia } = require('../services/custodia');
 const precioBase = require('../services/precioBase');
 const catalogo = require('../services/catalogo');
+const nivelCliente = require('../services/nivelCliente');
 const stripePagos = require('../services/stripe');
 const { VERSION: POLITICAS_VERSION, TIPO: TIPO_CHAT, politicasAceptadas, aceptarPoliticas, exigirPoliticas } = require('../services/chatPoliticas');
 
@@ -52,6 +53,14 @@ router.get('/api/categorias', async (_req, res) => {
   res.json({ categorias: rows.map((c) => ({ ...c, servicios: servicios.filter((s) => s.categoria === c.codigo) })) });
 });
 
+// Observación del asesor: sin el número celular verificado por SMS no se piden ni se aceptan servicios.
+async function exigirTelefono(idUsuario) {
+  const { rows } = await db().query('SELECT telefono_verificado FROM usuarios WHERE id_usuario = $1', [idUsuario]);
+  if (!rows[0]?.telefono_verificado) {
+    throw new HttpError(403, 'PHONE_UNVERIFIED', 'Verifica tu número celular para continuar: te enviamos un código por SMS.');
+  }
+}
+
 // ───────────────────────── Crear y consultar ─────────────────────────
 router.post(
   '/api/solicitudes',
@@ -59,6 +68,7 @@ router.post(
   uploader({ maxFiles: 5 }).array('imagenes', 5),
   idempotent('solicitud.crear'),
   async (req, res) => {
+    await exigirTelefono(req.user.id_usuario);
     const b = req.body || {};
     const descripcion = sanitizeText(b.descripcion, 1000);
     const direccion = sanitizeText(b.direccion, 300);
@@ -67,10 +77,13 @@ router.post(
     let categoria = await resolveCategory(b.categoria);
     // Servicio del catálogo (opcional en la app anterior): define la categoría y el precio base.
     let idServicio = null;
+    let servicioPropio = null;
     if (b.id_servicio !== undefined && b.id_servicio !== null && b.id_servicio !== '') {
       const srv = await catalogo.obtener(b.id_servicio);
       if (!srv || !srv.activo) return fail(res, 400, 'VALIDATION_ERROR', 'El servicio elegido ya no está disponible.', { field: 'id_servicio' });
       if (categoria && srv.categoria !== categoria) return fail(res, 400, 'VALIDATION_ERROR', 'El servicio no pertenece a la categoría elegida.', { field: 'id_servicio' });
+      // Servicio personalizado: no se avisa a los técnicos cercanos; solo se le puede proponer a su técnico.
+      servicioPropio = srv.id_tecnico || null;
       categoria = srv.categoria;
       idServicio = srv.id_servicio;
     }
@@ -82,7 +95,23 @@ router.post(
     }
     const hora = b.hora_preferida ? String(b.hora_preferida).slice(0, 5) : null;
     if (hora && !HHMM.test(hora)) return fail(res, 400, 'VALIDATION_ERROR', 'Elige una hora válida.', { field: 'hora_preferida' });
-    if (hora && fecha === ahora.fecha && hora < ahora.hora) return fail(res, 400, 'VALIDATION_ERROR', 'Esa hora ya pasó. Elige una más tarde.', { field: 'hora_preferida' });
+    // Ventana de disponibilidad del cliente: "de 1:00 pm a 3:00 pm". El final debe pasar del inicio y no
+    // haber pasado ya (si es hoy, el inicio puede haber pasado: el cliente está disponible desde ahora).
+    const horaFin = b.hora_fin ? String(b.hora_fin).slice(0, 5) : null;
+    if (horaFin && !HHMM.test(horaFin)) return fail(res, 400, 'VALIDATION_ERROR', 'Elige una hora válida.', { field: 'hora_fin' });
+    if (horaFin && !hora) return fail(res, 400, 'VALIDATION_ERROR', 'Elige desde qué hora estás disponible.', { field: 'hora_preferida' });
+    if (hora && horaFin && horaFin <= hora) return fail(res, 400, 'VALIDATION_ERROR', 'La hora final debe ser después de la hora de inicio.', { field: 'hora_fin' });
+    if (fecha === ahora.fecha && (horaFin || hora) && (horaFin || hora) < ahora.hora) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'Ese horario ya pasó. Elige uno más tarde.', { field: horaFin ? 'hora_fin' : 'hora_preferida' });
+    }
+    // Servicios simultáneos y "lo antes posible" dependen del nivel de confianza del cliente.
+    const nivel = await nivelCliente.exigirCupo(req.user.id_usuario);
+    if (!fecha && !nivel.lo_antes_posible) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'Elige el día y el horario en que estás disponible.', { field: 'fecha_preferida' });
+    }
+    if (fecha && (!hora || !horaFin)) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'Indica tu horario disponible: desde qué hora y hasta qué hora.', { field: hora ? 'hora_fin' : 'hora_preferida' });
+    }
     const lat = parseCoord(b.latitud, -90, 90);
     const lng = parseCoord(b.longitud, -180, 180);
 
@@ -92,10 +121,10 @@ router.post(
       for (let attempt = 0; attempt < 3 && !row; attempt += 1) {
         const r = await tx.query(
           `INSERT INTO solicitudes_servicio (folio, id_usuario, categoria, descripcion, direccion, referencias,
-                                             fecha_preferida, hora_preferida, estado, latitud, longitud, estado_pago, id_servicio)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDIENTE', $9, $10, 'PENDIENTE', $11)
+                                             fecha_preferida, hora_preferida, estado, latitud, longitud, estado_pago, id_servicio, hora_fin)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDIENTE', $9, $10, 'PENDIENTE', $11, $12)
            ON CONFLICT (folio) DO NOTHING RETURNING id_solicitud`,
-          [S.folio('SRV'), req.user.id_usuario, categoria, descripcion, direccion, sanitizeText(b.referencias, 300) || null, fecha, hora, lat, lng, idServicio]
+          [S.folio('SRV'), req.user.id_usuario, categoria, descripcion, direccion, sanitizeText(b.referencias, 300) || null, fecha, hora, lat, lng, idServicio, horaFin]
         );
         row = r.rows[0];
       }
@@ -110,7 +139,7 @@ router.post(
     });
 
     audit(req, 'SOLICITUD_CREADA', 'solicitud', created.id_solicitud);
-    notifyAvailableTechs(created);
+    if (!servicioPropio) notifyAvailableTechs(created);
     return res.status(201).json({ mensaje: 'Solicitud creada.', solicitud: S.shape(created, req.user), folio: created.folio });
   }
 );
@@ -127,6 +156,11 @@ function reasignar(row) {
     notifyAvailableTechs(row);
   }
 }
+
+// Nivel de confianza del cliente: cuántos servicios puede tener activos, su reputación del sistema y la de usuarios.
+router.get('/api/cliente/nivel', auth, requireRole(ROL.CLIENTE), async (req, res) => {
+  res.json({ nivel: await nivelCliente.obtener(req.user.id_usuario) });
+});
 
 router.get('/api/solicitudes/cliente', auth, async (req, res) => {
   const { rows } = await db().query(`${S.BASE_SELECT} WHERE s.id_usuario = $1 ORDER BY s.fecha_creacion DESC`, [req.user.id_usuario]);
@@ -209,6 +243,38 @@ router.get('/api/solicitudes/:id/imagenes/:idImagen', auth, async (req, res) => 
 });
 
 // ───────────────────────── Elección de técnico (RF-47/48/49) ─────────────────────────
+// Ficha pública de un técnico del ranking (sin ubicación exacta ni datos de contacto).
+function fichaTecnico(t) {
+  return {
+    ...t,
+    foto_url: t.foto_archivo ? signFileUrl(t.foto_archivo) : null,
+    foto_archivo: undefined,
+    distancia_km: t.distancia_km == null ? null : Number(t.distancia_km),
+    eta_min: t.distancia_km == null ? null : Math.max(1, Math.round((Number(t.distancia_km) / 25) * 60)),
+    especialidades: t.especialidades || [],
+    precio_base: t.precio_base || precioBase.DIAGNOSTICO.precio,
+  };
+}
+
+// Observación del asesor: antes de lanzar la solicitud, el cliente ve los técnicos cercanos disponibles en el
+// horario que eligió. Mismo ranking que la búsqueda automática (radio, especialidad aprobada, cercanía y
+// calificación) y sin los que ya tienen otro servicio que se encima en ese horario.
+router.get('/api/tecnicos/disponibles', auth, requireRole(ROL.CLIENTE), async (req, res) => {
+  const q = req.query || {};
+  const categoria = q.categoria ? await resolveCategory(q.categoria) : null;
+  if (!categoria) return fail(res, 400, 'VALIDATION_ERROR', 'Elige la categoría del servicio.', { field: 'categoria' });
+  const coord = (v, max) => (v === undefined || v === '' || !Number.isFinite(Number(v)) || Math.abs(Number(v)) > max ? null : Number(v));
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(q.fecha || '')) ? String(q.fecha) : null;
+  const hora = HHMM.test(String(q.hora || '')) ? String(q.hora).slice(0, 5) : null;
+  const horaFin = HHMM.test(String(q.hora_fin || '')) ? String(q.hora_fin).slice(0, 5) : null;
+  const idServicio = Number.isInteger(Number(q.id_servicio)) && Number(q.id_servicio) > 0 ? Number(q.id_servicio) : null;
+  const rows = await asignacion.rankTecnicos({
+    id_solicitud: null, categoria, id_servicio: idServicio, latitud: coord(q.latitud, 90), longitud: coord(q.longitud, 180),
+    fecha_preferida: fecha && hora ? fecha : null, hora_preferida: hora, hora_fin: horaFin,
+  });
+  res.json({ tecnicos: rows.map(fichaTecnico) });
+});
+
 router.get('/api/tecnicos/recomendados', auth, async (req, res) => {
   const row = await loadOr404(req.query.id_solicitud, req.user);
   if (row.id_usuario !== req.user.id_usuario) return fail(res, 404, 'NOT_FOUND', 'Solicitud no encontrada.');
@@ -240,6 +306,11 @@ router.post('/api/solicitudes/:id/proponer-tecnico', auth, requireRole(ROL.CLIEN
       [idTecnico]
     );
     if (!tech.rows[0]) throw new HttpError(409, 'TECH_UNAVAILABLE', 'Este técnico ya no está disponible. Elige otro o usa la búsqueda automática.');
+    if (!(await asignacion.tieneEspecialidad(idTecnico, row.categoria, tx))) {
+      throw new HttpError(409, 'TECH_UNAVAILABLE', 'Este técnico no tiene aprobada esa especialidad. Elige otro o usa la búsqueda automática.');
+    }
+    const duenio = await catalogo.duenioServicio(row.id_servicio, tx);
+    if (duenio && duenio !== idTecnico) throw new HttpError(409, 'CUSTOM_SERVICE', 'Este servicio es personalizado de otro técnico; solo se le puede pedir a él.');
     if (!(await asignacion.dentroDeRadio(idTecnico, row, tx))) {
       throw new HttpError(409, 'OUT_OF_RANGE', 'Este técnico está fuera de la zona de servicio de tu domicilio. Elige uno más cercano.');
     }
@@ -250,7 +321,7 @@ router.post('/api/solicitudes/:id/proponer-tecnico', auth, requireRole(ROL.CLIEN
     return S.findRow(row.id_solicitud, tx);
   });
   realtime.emitToUser(idTecnico, 'solicitud.propuesta', { id_solicitud: Number(result.id_solicitud) });
-  sendPush(idTecnico, 'Un cliente te eligió', `${result.categoria_nombre || 'Servicio'}: revisa la solicitud ${result.folio}.`, { id_solicitud: Number(result.id_solicitud) });
+  sendPush(idTecnico, 'Un cliente te eligió', `${result.categoria_nombre || 'Servicio'}: revisa la solicitud ${result.folio}.`, { id_solicitud: Number(result.id_solicitud), tipo: 'nueva' });
   res.json({ mensaje: `Enviamos la solicitud al técnico. Tiene ${(await getConfig()).tolerancia_minutos} minutos para responder.`, solicitud: S.shape(result, req.user) });
 });
 
@@ -277,12 +348,18 @@ async function acceptRequest(req, res) {
   const me = req.user.id_usuario;
   // Escala de sanciones: suspendido (nivel 2 o 3) no acepta trabajos nuevos.
   await sanciones.exigirNoSuspendido(me);
+  await exigirTelefono(me);
   const row = await withTransaction(async (tx) => {
     const current = await S.findRow(req.params.id, tx, { lock: true });
     const available = current && current.estado === 'PENDIENTE'
       && (!current.id_tecnico_propuesto || current.id_tecnico_propuesto === me || new Date(current.propuesto_hasta) < new Date());
     const discarded = current && (await tx.query('SELECT 1 FROM solicitudes_descartadas WHERE id_solicitud = $1 AND id_tecnico = $2', [current.id_solicitud, me])).rowCount > 0;
     if (!available || discarded) throw new HttpError(409, 'NOT_AVAILABLE', 'La solicitud ya no está disponible.');
+    const duenio = await catalogo.duenioServicio(current.id_servicio, tx);
+    if (duenio && duenio !== me) throw new HttpError(409, 'NOT_AVAILABLE', 'La solicitud ya no está disponible.');
+    if (!(await asignacion.tieneEspecialidad(me, current.categoria, tx))) {
+      throw new HttpError(403, 'SPECIALTY_REQUIRED', 'Necesitas esta especialidad aprobada para aceptar la solicitud. Agrégala con tu comprobante desde Especialidades.');
+    }
     // Quien no recibió la propuesta solo la toma si está dentro del radio de servicio del domicilio.
     if (current.id_tecnico_propuesto !== me && !(await asignacion.dentroDeRadio(me, current, tx))) {
       throw new HttpError(409, 'OUT_OF_RANGE', 'Esta solicitud está fuera de tu zona de servicio. Activa tu ubicación o busca trabajos más cercanos.');
@@ -308,6 +385,8 @@ async function acceptRequest(req, res) {
   });
   const base = `$${Number(row.precio_base).toFixed(2)}`;
   audit(req, 'SOLICITUD_ACEPTADA', 'solicitud', row.id_solicitud, { precio_base: row.precio_base });
+  // Observación del asesor: en cuanto un técnico la toma, desaparece del mapa y la lista de los demás.
+  realtime.emitToRole(ROL.TECNICO, 'solicitud.tomada', { id_solicitud: Number(row.id_solicitud) });
   S.notify(row, `${row.tecnico_nombre} aceptó tu solicitud. Paga el precio base de ${base} para confirmar el servicio y abrir el chat.`, { push: [[row.id_usuario, 'Técnico asignado: paga para confirmar']] });
   return res.json({ success: true, mensaje: `Solicitud aceptada. Cuando el cliente pague el precio base (${base}) verás la dirección y se abrirá el chat.`, solicitud: S.shape(row, req.user) });
 }
@@ -919,7 +998,12 @@ async function cancelRequest(req, res) {
       );
       await tx.query("UPDATE reprogramaciones SET estado = 'CANCELADA' WHERE id_solicitud = $1 AND estado = 'PENDIENTE'", [row.id_solicitud]);
       // Cancelar cuando el técnico ya salió (a tiempo) cuesta la visita: se cobra de la custodia y el resto se devuelve.
-      const cargo = precioBase.cargoCancelacion(row);
+      // Si el técnico propuso cambiar el horario y el cliente lo rechazó, cancelar no cuesta la visita: el reembolso es completo.
+      const rechazoHorario = (await tx.query(
+        "SELECT 1 FROM reprogramaciones WHERE id_solicitud = $1 AND propuesta_por = $2 AND estado = 'RECHAZADA' LIMIT 1",
+        [row.id_solicitud, row.id_tecnico]
+      )).rowCount > 0;
+      const cargo = rechazoHorario ? null : precioBase.cargoCancelacion(row);
       const visita = cargo ? await precioBase.cobrarCargoCancelacion(tx, row, cargo) : null;
       const reembolso = await marcarReembolso(tx, row.id_solicitud);
       return { previous: row, row: await S.findRow(row.id_solicitud, tx), by: 'CLIENTE', reembolso, visita };
@@ -927,6 +1011,11 @@ async function cancelRequest(req, res) {
 
     if (motivo.length < 3) throw new HttpError(400, 'VALIDATION_ERROR', 'Indica el motivo de la cancelación.', { field: 'motivo' });
     if (!TECH_CANCELABLE.includes(row.estado)) throw new HttpError(409, 'INVALID_STATE', 'Ya no puedes cancelar este servicio; contacta a soporte.');
+    // Con el precio base ya pagado en custodia el técnico no puede abandonar el servicio libremente:
+    // si se retrasa propone otro horario (el cliente puede rechazarlo y recibir su reembolso) o reporta el problema.
+    if (row.custodia_estado === 'RETENIDO') {
+      throw new HttpError(409, 'CUSTODY_LOCKED', 'El cliente ya pagó en custodia, así que no puedes abandonar el servicio. Si no llegas a tiempo, propón otro horario; si hay un problema, repórtalo.');
+    }
     await tx.query(
       `UPDATE solicitudes_servicio SET estado = 'PENDIENTE', id_tecnico = NULL, fecha_asignacion = NULL, fecha_llegada = NULL,
          motivo_cancelacion = $1, cancelado_por = 'TECNICO', monto_cotizacion = NULL, precio_base = NULL WHERE id_solicitud = $2`,
@@ -1003,6 +1092,18 @@ router.post('/api/solicitudes/:id/sos', auth, idempotent('solicitud.sos'), async
   });
   console.error(`ALERTA SOS · solicitud ${row.folio} · usuario ${req.user.id_usuario} · ubicación ${lat}, ${lng} · incidencia ${incidencia.folio}`);
   audit(req, 'SOS', 'solicitud', row.id_solicitud, { latitud: lat, longitud: lng });
+  // RNF-16: la alerta sale al instante y por delante de cualquier otro aviso en cola.
+  const alerta = {
+    id_solicitud: row.id_solicitud, folio: row.folio, incidencia, id_usuario: req.user.id_usuario,
+    rol: req.user.id_rol === ROL.TECNICO ? 'tecnico' : 'cliente', latitud: lat, longitud: lng, fecha: new Date().toISOString(),
+  };
+  realtime.emitToRole(ROL.ADMIN, 'sos.alerta', alerta, { prioridad: 'alta' });
+  getPool().query("SELECT id_usuario FROM usuarios WHERE id_rol = $1 AND push_token IS NOT NULL", [ROL.ADMIN])
+    .then(({ rows }) => Promise.all(rows.map((a) => sendPush(
+      a.id_usuario, 'Alerta SOS', `Servicio ${row.folio}: ${alerta.rol === 'tecnico' ? 'el técnico' : 'el cliente'} pidió ayuda.`,
+      { tipo: 'sos', id_solicitud: row.id_solicitud }, { prioridad: 'alta' }
+    ))))
+    .catch(() => {});
   res.json({ mensaje: 'Alerta SOS enviada. El equipo de seguridad de Click & Serve ya tiene tu ubicación.', incidencia });
 });
 
@@ -1034,6 +1135,46 @@ function shapeMessage(m) {
   };
 }
 
+// Observación del asesor: la bandeja agrupa los chats por servicio (nombre del servicio, con quién y el último
+// mensaje), primero los servicios activos y luego por el mensaje más reciente. Sirve al cliente y al técnico.
+router.get('/api/chats/servicios', auth, async (req, res) => {
+  const me = req.user.id_usuario;
+  const { rows } = await db().query(
+    `SELECT s.id_solicitud, s.folio, s.estado, COALESCE(s.direccion_liberada, false) AS chat_abierto,
+            COALESCE(srv.nombre, c.nombre, 'Servicio') AS servicio_nombre, c.nombre AS categoria_nombre,
+            o.id_usuario AS otro_id, o.nombre AS otro_nombre, o.apellido AS otro_apellido, o.foto_archivo AS otro_foto,
+            ult.mensaje AS ultimo_mensaje, ult.id_archivo AS ultimo_archivo, ult.id_emisor AS ultimo_emisor, ult.fecha_envio AS ultimo_fecha,
+            (s.estado = ANY($2)) AS activo
+     FROM solicitudes_servicio s
+     LEFT JOIN categorias_servicio c ON c.codigo = s.categoria
+     LEFT JOIN servicios_catalogo srv ON srv.id_servicio = s.id_servicio
+     JOIN usuarios o ON o.id_usuario = CASE WHEN s.id_usuario = $1 THEN s.id_tecnico ELSE s.id_usuario END
+     LEFT JOIN LATERAL (
+       SELECT m.mensaje, m.id_archivo, m.id_emisor, m.fecha_envio FROM mensajes_chat m
+        WHERE m.id_solicitud = s.id_solicitud ORDER BY m.fecha_envio DESC LIMIT 1) ult ON true
+     WHERE (s.id_usuario = $1 OR s.id_tecnico = $1) AND s.id_tecnico IS NOT NULL
+       AND (s.estado <> 'CANCELADA' OR ult.fecha_envio IS NOT NULL)
+     ORDER BY (s.estado = ANY($2)) DESC, COALESCE(ult.fecha_envio, s.fecha_asignacion, s.fecha_creacion) DESC
+     LIMIT 40`,
+    [me, S.ACTIVE_STATES]
+  );
+  res.json({
+    chats: rows.map((r) => ({
+      id_solicitud: Number(r.id_solicitud),
+      folio: r.folio,
+      estado: r.estado,
+      activo: r.activo,
+      chat_abierto: r.chat_abierto,
+      servicio_nombre: r.servicio_nombre,
+      categoria_nombre: r.categoria_nombre,
+      otro: { id_usuario: r.otro_id, nombre: r.otro_nombre, apellido: r.otro_apellido, foto_url: r.otro_foto ? signFileUrl(r.otro_foto) : null },
+      ultimo_mensaje: r.ultimo_mensaje || (r.ultimo_archivo ? 'Foto' : null),
+      ultimo_es_mio: r.ultimo_emisor == null ? null : r.ultimo_emisor === me,
+      fecha: r.ultimo_fecha,
+    })),
+  });
+});
+
 router.get('/api/solicitudes/:id/chat', auth, async (req, res) => {
   const row = await chatAccess(req);
   if (chatBloqueado(row)) return res.json({ mensajes: [], politicas_aceptadas: false, bloqueado: true, aviso: MENSAJE_CHAT_BLOQUEADO });
@@ -1058,7 +1199,7 @@ router.post('/api/solicitudes/:id/chat/politicas', auth, async (req, res) => {
   res.json({ politicas_aceptadas: true, version: POLITICAS_VERSION });
 });
 
-router.post('/api/solicitudes/:id/chat', auth, uploader({ types: DOCUMENT_TYPES, maxFiles: 1, maxSizeMb: 8 }).single('adjunto'), filtroChatSeguro, async (req, res) => {
+router.post('/api/solicitudes/:id/chat', auth, uploader({ types: DOCUMENT_TYPES, maxFiles: 1, maxSizeMb: 8 }).single('adjunto'), filtroChatSeguro, filtroImagenChat({ contexto: 'solicitud' }), async (req, res) => {
   const row = await chatAccess(req);
   if (chatBloqueado(row) || !row.direccion_liberada) return fail(res, 409, 'CHAT_LOCKED', MENSAJE_CHAT_BLOQUEADO);
   await exigirPoliticas(req.user.id_usuario, TIPO_CHAT.SOLICITUD, row.id_solicitud);

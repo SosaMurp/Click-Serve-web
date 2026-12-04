@@ -6,6 +6,8 @@ export type User = {
   nombre: string;
   apellido: string;
   telefono: string | null;
+  // El número se confirmó con un código por SMS.
+  telefono_verificado?: boolean;
   correo: string;
   fecha_nacimiento: string | null;
   id_rol: number;
@@ -44,7 +46,12 @@ export type Servicio = {
   precio_sugerido: string;
   es_diagnostico: boolean;
   activo: boolean;
+  // Servicio personalizado de un técnico: solo se le puede pedir a él (null en el catálogo general).
+  id_tecnico?: number | null;
 };
+
+// Servicio propio del técnico: precio fijo dentro del rango de la categoría.
+export type ServicioPropio = Servicio & { categoria_nombre: string; precio: string };
 
 // Precio de un servicio para el técnico: el suyo (precio_propio) o el sugerido; cambiar_desde = cuándo podrá cambiarlo.
 export type PrecioServicio = Servicio & { categoria_nombre: string; precio: string; precio_propio: string | null; cambiar_desde: string | null };
@@ -92,6 +99,7 @@ export type Solicitud = {
   descripcion: string;
   fecha_preferida: string | null;
   hora_preferida: string | null;
+  hora_fin?: string | null;
   estado: Estado;
   estado_previo: Estado | null;
   estado_pago: string;
@@ -115,6 +123,8 @@ export type Solicitud = {
   comentario_al_cliente: string | null;
   direccion?: string;
   referencias?: string | null;
+  // Técnico asignado: la dirección exacta solo viene mientras va en camino (ASIGNADA pagada o EN_CAMINO).
+  direccion_visible?: boolean;
   // Precio base (anti-evasión): lo que el cliente paga en custodia al aceptar el técnico. mi_precio: en las
   // solicitudes nuevas, lo que cobraría el técnico que las ve.
   precio_base?: string | null;
@@ -155,6 +165,14 @@ export type Solicitud = {
 
 export type Desglose = { total: string; comision: string; base: string; retencion_isr: string; retencion_iva: string; neto_tecnico: string };
 
+// Bandeja de chats agrupada por servicio (cliente y técnico).
+export type ChatServicio = {
+  id_solicitud: number; folio: string; estado: string; activo: boolean; chat_abierto: boolean;
+  servicio_nombre: string; categoria_nombre: string | null;
+  otro: { id_usuario: number; nombre: string; apellido: string | null; foto_url: string | null };
+  ultimo_mensaje: string | null; ultimo_es_mio: boolean | null; fecha: string | null;
+};
+
 export type TecnicoRecomendado = {
   id_usuario: number;
   nombre: string;
@@ -191,6 +209,7 @@ export type PerfilTecnico = {
   portafolio: { id_item: number; titulo: string; descripcion: string | null; url: string }[];
   certificaciones: { tipo: string; descripcion: string | null; numero: string | null }[];
   resenas: { puntuacion: number; comentario: string | null; fecha: string; cliente: string }[];
+  servicios_propios?: ServicioPropio[];
 };
 
 export type Tarjeta = { id_metodo: number; titular: string; marca: string; ultimos_4: string; expiracion: string; predeterminada: boolean };
@@ -243,6 +262,8 @@ export type Contadores = { nuevas: number; en_curso: number; historial: number }
 export type Especialidad = {
   id_especialidad: number; categoria: string | null; nombre: string; estado: string; activa: boolean;
   precio_base?: string | null; precio_min?: string | null; precio_max?: string | null; precio_sugerido?: string | null;
+  // Revisión del comprobante por el administrador (EN_REVISION, VERIFICADO o RECHAZADA).
+  motivo_rechazo?: string | null; fecha_revision?: string | null; comprobante_url?: string | null;
 };
 export type Documento = { id_documento: number; tipo: string; numero: string | null; descripcion: string | null; estado: string; url: string | null; fecha_creacion: string };
 export type ItemPortafolio = { id_item: number; titulo: string; descripcion: string | null; url: string; fecha_creacion: string };
@@ -292,3 +313,25 @@ export type IneResultado = {
   ticket_frente?: string;
 };
 export type IneRegistro = { nombre: string; apellidos: string; fecha_nacimiento: string };
+
+// Nivel de confianza del cliente: cuántos servicios puede tener activos a la vez y sus dos reputaciones.
+export type NivelCliente = {
+  nivel: number;
+  nombre: string;
+  max_activos: number;
+  activos: number;
+  lo_antes_posible: boolean;
+  finalizados: number;
+  reputacion_sistema: number;
+  calificacion_usuarios: number | null;
+  resenas: number;
+  beneficios: string[];
+  siguiente: null | {
+    nivel: number;
+    nombre: string;
+    max_activos: number;
+    faltan_servicios: number;
+    reputacion_minima: number;
+    calificacion_minima: number;
+  };
+};

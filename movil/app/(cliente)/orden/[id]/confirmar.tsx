@@ -86,7 +86,7 @@ export default function Confirmar() {
         </View>
       )}
     >
-      <Text variant="headline">Revisa que todo quedó bien</Text>
+      <Text variant="headline">Revisa que todo haya quedado bien</Text>
       <Text variant="body" tone="soft" style={styles.intro}>
         {custodia
           ? 'Al confirmar liberamos al técnico el pago en custodia. Si algo no quedó, repórtalo y el dinero se queda retenido.'
@@ -96,7 +96,7 @@ export default function Confirmar() {
         <View style={styles.pagado}>
           <Icon name="lock" size={18} color={color.successInk} />
           <Text variant="body" style={styles.flex}>
-            Ya pagaste <Text variant="body" weight="700">{formatMoney(custodia)}</Text> en custodia. {requiereTarjeta ? `Falta ${formatMoney(porPagar)} de lo que se agregó en el trabajo.` : 'No se te cobra nada más.'}
+            Ya pagaste <Text variant="body" weight="700">{formatMoney(custodia)}</Text> en custodia. {requiereTarjeta ? `Falta pagar ${formatMoney(porPagar)} de lo que se agregó al trabajo.` : 'No se te cobra nada más.'}
           </Text>
         </View>
       ) : null}

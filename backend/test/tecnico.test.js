@@ -168,14 +168,75 @@ test('perfil público del técnico; un cliente no tiene perfil de técnico', asy
   assert.equal((await api(server.url, 'GET', `/api/tecnicos/${c.id}/perfil`, { token: c.token })).status, 404);
 });
 
-test('especialidades por categoría: agregar y desactivar alertas', async () => {
-  const t = await as(2);
-  const add = await api(server.url, 'POST', '/api/tecnico/especialidades', { token: t.token, body: { categoria: 'ELECTRICIDAD' } });
+// Token de administrador para las pruebas (sesión directa en la base).
+async function adminToken() {
+  const admin = await createUser({ rol: 3 });
+  const ses = (await getPool().query("INSERT INTO sesiones_activas (id_usuario, id_rol, dispositivo) VALUES ($1, 3, 'test') RETURNING id_sesion", [admin.id])).rows[0].id_sesion;
+  const { signSession } = require('../src/lib/tokens');
+  return signSession({ id_usuario: admin.id, id_rol: 3, version_sesion: 1, sessionId: ses });
+}
+
+test('especialidades: sin comprobante se rechaza; con comprobante queda en revisión y el admin decide', async () => {
+  const t = await as(2, { especialidades: false });
+  const sin = await api(server.url, 'POST', '/api/tecnico/especialidades', { token: t.token, body: { categoria: 'ELECTRICIDAD' } });
+  assert.equal(sin.status, 400);
+  assert.equal(sin.body.field, 'comprobante');
+
+  const form = new FormData();
+  form.append('categoria', 'ELECTRICIDAD');
+  form.append('comprobante', png(), 'titulo.png');
+  const add = await api(server.url, 'POST', '/api/tecnico/especialidades', { token: t.token, form });
   assert.equal(add.status, 201);
-  const off = await api(server.url, 'PATCH', `/api/tecnico/especialidades/${add.body.especialidad.id_especialidad}/toggle`, { token: t.token, body: { activa: false } });
+  assert.equal(add.body.especialidad.estado, 'EN_REVISION');
+  const id = add.body.especialidad.id_especialidad;
+
+  const token = await adminToken();
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/especialidades/${id}`, { token: t.token, body: { decision: 'APROBAR' } })).status, 403);
+  const pend = await api(server.url, 'GET', '/api/admin/especialidades', { token });
+  assert.ok(pend.body.especialidades.some((e) => e.id_especialidad === id && e.comprobante_url));
+  const sinMotivo = await api(server.url, 'PATCH', `/api/admin/especialidades/${id}`, { token, body: { decision: 'RECHAZAR' } });
+  assert.equal(sinMotivo.status, 400);
+  const rech = await api(server.url, 'PATCH', `/api/admin/especialidades/${id}`, { token, body: { decision: 'RECHAZAR', motivo: 'El documento no se lee.' } });
+  assert.equal(rech.status, 200);
+  let list = await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token });
+  assert.equal(list.body.especialidades[0].estado, 'RECHAZADA');
+  assert.equal(list.body.especialidades[0].motivo_rechazo, 'El documento no se lee.');
+
+  // Vuelve a subir el comprobante y el admin aprueba.
+  const re = new FormData();
+  re.append('comprobante', png(), 'titulo2.png');
+  assert.equal((await api(server.url, 'POST', `/api/tecnico/especialidades/${id}/comprobante`, { token: t.token, form: re })).status, 200);
+  const ok = await api(server.url, 'PATCH', `/api/admin/especialidades/${id}`, { token, body: { decision: 'APROBAR' } });
+  assert.equal(ok.status, 200);
+  list = await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token });
+  assert.deepEqual(list.body.especialidades.map((e) => [e.categoria, e.estado, e.activa]), [['ELECTRICIDAD', 'VERIFICADO', true]]);
+
+  // Aprobada: se puede pausar y reactivar sin volver a subir nada.
+  const off = await api(server.url, 'PATCH', `/api/tecnico/especialidades/${id}/toggle`, { token: t.token, body: { activa: false } });
   assert.equal(off.body.especialidad.activa, false);
-  const list = await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token });
-  assert.deepEqual(list.body.especialidades.map((e) => [e.categoria, e.activa]), [['ELECTRICIDAD', false]]);
+  const on = await api(server.url, 'POST', '/api/tecnico/especialidades', { token: t.token, body: { categoria: 'ELECTRICIDAD' } });
+  assert.equal(on.status, 200);
+});
+
+test('un técnico sin la especialidad aprobada no puede aceptar solicitudes de esa categoría', async () => {
+  const c = await as(1);
+  const t = await as(2, { especialidades: false });
+  const form = new FormData();
+  form.append('categoria', 'ELECTRICIDAD');
+  form.append('comprobante', png(), 'titulo.png');
+  await api(server.url, 'POST', '/api/tecnico/especialidades', { token: t.token, form });
+  const s = await api(server.url, 'POST', '/api/solicitudes', {
+    token: c.token,
+    headers: idem(),
+    body: { categoria: 'ELECTRICIDAD', descripcion: 'No sirve el contacto de la cocina', direccion: 'Calle Uno 123, Centro', latitud: 17.96, longitud: -102.2 },
+  });
+  assert.equal(s.status, 201);
+  // En revisión no la ve entre sus nuevas ni puede aceptarla.
+  const nuevas = await api(server.url, 'GET', '/api/solicitudes/tecnico?vista=nuevas', { token: t.token });
+  assert.ok(!nuevas.body.solicitudes.some((x) => x.id_solicitud === s.body.solicitud.id_solicitud));
+  const res = await api(server.url, 'POST', `/api/solicitudes/${s.body.solicitud.id_solicitud}/aceptar`, { token: t.token });
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, 'SPECIALTY_REQUIRED');
 });
 
 test('portafolio: subir y borrar evidencias propias', async () => {

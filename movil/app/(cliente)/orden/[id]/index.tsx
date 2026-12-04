@@ -8,7 +8,7 @@ import { errorMessage } from '@/src/api/client';
 import { solicitudesApi } from '@/src/api/endpoints';
 import type { Solicitud } from '@/src/api/types';
 import { INCIDENCIA_TIPOS, isActive, STEPS, stepIndex } from '@/src/lib/estado';
-import { compareMoney, formatDate, formatDateTime, formatMoney, formatShortDate, formatTime12 } from '@/src/lib/format';
+import { compareMoney, formatDate, formatDateTime, formatMoney, formatShortDate, formatHorario, formatTime12 } from '@/src/lib/format';
 import { hapticSuccess } from '@/src/lib/media';
 import { MapView } from '@/src/features/map/MapView';
 import { QuoteCard } from '@/src/features/orders/QuoteCard';
@@ -118,7 +118,7 @@ export default function Orden() {
             <Text variant="bodyLg" tone="soft">
               {s.modo_asignacion === 'AUTOMATICA'
                 ? (s.tecnico_propuesto
-                  ? 'Se la propusimos al técnico disponible más cercano. Si no acepta a tiempo, pasamos al siguiente.'
+                  ? 'Enviamos tu solicitud al técnico disponible más cercano. Si no acepta a tiempo, se la enviamos al siguiente.'
                   : 'Buscando técnicos cerca de tu domicilio. Si prefieres, puedes elegir tú al técnico.')
                 : s.tecnico_propuesto ? 'El técnico que elegiste tiene unos minutos para responder.' : 'Si prefieres, puedes elegir tú al técnico.'}
             </Text>
@@ -141,7 +141,7 @@ export default function Orden() {
             {!techPos ? (
               <View style={styles.mapInfo}>
                 <Icon name="navigation" size={18} color={color.inkSoft} />
-                <Text variant="body" tone="soft" style={styles.flex}>Verás dónde va cuando salga hacia tu domicilio.</Text>
+                <Text variant="body" tone="soft" style={styles.flex}>Verás por dónde va cuando salga hacia tu domicilio.</Text>
               </View>
             ) : null}
           </View>
@@ -267,7 +267,7 @@ export default function Orden() {
             <Text variant="bodyLg">{s.descripcion}</Text>
             <Divider />
             <Detail icon="map-pin" text={`${s.direccion || ''}${s.referencias ? ` · ${s.referencias}` : ''}`} />
-            <Detail icon="calendar" text={s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatTime12(s.hora_preferida)}` : ''}` : 'Lo antes posible'} />
+            <Detail icon="calendar" text={s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatHorario(s.hora_preferida, s.hora_fin)}` : ''}` : 'Lo antes posible'} />
             <Detail icon="clock" text={`Lo pediste el ${formatDateTime(s.fecha_creacion)}`} />
             {s.imagenes?.length ? <View style={styles.mt}><Gallery items={s.imagenes.map((im, i) => ({ url: im.url, label: `Foto ${i + 1}` }))} size={80} /></View> : null}
           </View>
@@ -285,7 +285,7 @@ export default function Orden() {
             {s.id_tecnico && s.estado !== 'CANCELADA' && !s.incidencia ? (
               <ListItem icon="alert-triangle" iconTone="warning" title={s.estado === 'FINALIZADA' ? 'Usar la garantía o reportar' : 'Reportar un problema'} onPress={() => go('/orden/[id]/incidencia')} />
             ) : null}
-            <ListItem icon="life-buoy" iconTone="accent" title="Hablar con soporte" onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })} />
+            <ListItem icon="life-buoy" iconTone="accent" title="Dudas sobre este servicio" subtitle="Escribe a soporte sobre el pago, el horario o el técnico. Soporte recibe el folio." onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })} />
             {CANCELABLE.includes(s.estado) ? <ListItem icon="x-circle" title="Cancelar el servicio" destructive onPress={cancel} /> : null}
           </Surface>
         </Collapsible>

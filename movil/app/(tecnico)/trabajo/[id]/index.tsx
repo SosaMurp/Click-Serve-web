@@ -7,8 +7,8 @@ import {
 import { errorMessage } from '@/src/api/client';
 import { solicitudesApi } from '@/src/api/endpoints';
 import type { Solicitud } from '@/src/api/types';
-import { STEPS, stepIndex, isActive } from '@/src/lib/estado';
-import { formatDate, formatDateTime, formatMoney, formatShortDate, formatTime12, parseMoneyInput } from '@/src/lib/format';
+import { STEPS_TECNICO, stepIndex, isActive } from '@/src/lib/estado';
+import { formatDate, formatDateTime, formatMoney, formatShortDate, formatHorario, formatTime12, parseMoneyInput } from '@/src/lib/format';
 import { hapticSuccess } from '@/src/lib/media';
 import { useOperationKey } from '@/src/lib/useOperationKey';
 import { useLocationBroadcast } from '@/src/state/availability';
@@ -153,7 +153,7 @@ export default function Trabajo() {
         )}
       >
         <OrderHero s={s} rol="tecnico">
-          <StepsWindow oscuro steps={STEPS} current={stepIndex(s.estado, s.estado_previo, pagada)} stopped={s.estado === 'CANCELADA' || s.estado === 'SUSPENDIDA'} />
+          <StepsWindow oscuro steps={STEPS_TECNICO} current={stepIndex(s.estado, s.estado_previo, pagada)} stopped={s.estado === 'CANCELADA' || s.estado === 'SUSPENDIDA'} />
         </OrderHero>
         {s.alerta_sos ? <Banner tone="error" title="Alerta SOS activa" body="El equipo de seguridad fue notificado." style={styles.gap} /> : null}
         {s.reprogramacion ? <View style={styles.gap}><ReprogramCard r={s.reprogramacion} onChanged={reload} /></View> : null}
@@ -317,16 +317,19 @@ export default function Trabajo() {
         <Surface>
           <Text variant="title">{cliente}</Text>
           {s.direccion ? <Text variant="body" tone="soft" style={styles.mtSm}>{s.direccion}{s.referencias ? `\n${s.referencias}` : ''}</Text> : null}
-          {!liberada && active ? (
+          {!s.direccion ? (
             <View style={styles.locked}>
               <Icon name="lock" size={18} color={color.inkMuted} />
               <Text variant="bodySm" tone="muted" style={styles.flex}>
-                Zona: {s.zona || 'Lázaro Cárdenas'}. La dirección exacta y el chat aparecen cuando el cliente paga el precio base.
+                {`Zona: ${s.zona || 'Lázaro Cárdenas'}. `}
+                {!liberada && active
+                  ? 'La dirección exacta y el chat aparecen cuando el cliente paga el precio base.'
+                  : 'Por privacidad del cliente, la dirección exacta solo se muestra mientras vas en camino.'}
               </Text>
             </View>
           ) : null}
           <Text variant="bodySm" tone="muted" style={styles.mtSm}>
-            {s.fecha_preferida ? `Cita: ${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatTime12(s.hora_preferida)}` : ''}` : 'Lo antes posible'}
+            {s.fecha_preferida ? `Cita: ${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatHorario(s.hora_preferida, s.hora_fin)}` : ''}` : 'Lo antes posible'}
           </Text>
           {home && active ? (
             <View style={styles.map}>
@@ -354,7 +357,13 @@ export default function Trabajo() {
               {['ASIGNADA', 'EN_CAMINO'].includes(s.estado) && !s.reprogramacion ? (
                 <ListItem icon="calendar" iconTone="brand" title="Proponer otro horario" onPress={() => router.push({ pathname: '/reprogramar/[id]', params: { id } })} />
               ) : null}
-              <ListItem icon="life-buoy" iconTone="accent" title="Hablar con soporte" onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })} />
+              <ListItem
+                icon="life-buoy"
+                iconTone="accent"
+                title="Reportar un problema de este servicio"
+                subtitle="Si el cliente no responde, el domicilio no coincide o tienes dudas con el pago. Soporte recibe el folio."
+                onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })}
+              />
               {TECH_CANCELABLE.includes(s.estado) ? <ListItem icon="x-circle" title="Dejar este servicio" destructive onPress={leave} /> : null}
             </Surface>
           </>

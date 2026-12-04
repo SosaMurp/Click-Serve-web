@@ -23,8 +23,8 @@ function registroKey({ nombre, apellidos, fecha_nacimiento }) {
   return sha256(`${normalizeName(`${nombre} ${apellidos}`)}|${String(fecha_nacimiento || '').slice(0, 10)}`);
 }
 
-function signTicket(payload, now = Date.now()) {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: now + TTL_MS })).toString('base64url');
+function signTicket(payload, now = Date.now(), ttlMs = TTL_MS) {
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: now + ttlMs })).toString('base64url');
   return `${body}.${mac(body)}`;
 }
 

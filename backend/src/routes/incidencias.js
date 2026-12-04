@@ -279,7 +279,9 @@ router.patch('/api/reprogramaciones/:id', auth, async (req, res) => {
     let contrapropuesta = null;
     if (respuesta === 'ACEPTAR') {
       await tx.query(
+        // La ventana de horario conserva su duración: de 1 a 3 pm movida a las 5 queda de 5 a 7 pm.
         `UPDATE solicitudes_servicio SET fecha_preferida = $1, hora_preferida = $2,
+           hora_fin = CASE WHEN hora_fin IS NOT NULL AND hora_preferida IS NOT NULL THEN $2::time + (hora_fin - hora_preferida) ELSE NULL END,
            estado = CASE WHEN estado = 'EN_CAMINO' THEN 'ASIGNADA' ELSE estado END WHERE id_solicitud = $3`,
         [prop.fecha, prop.hora, row.id_solicitud]
       );
@@ -294,7 +296,11 @@ router.patch('/api/reprogramaciones/:id', auth, async (req, res) => {
   const to = otherParty(out.row, req.user.id_usuario);
   const avisos = {
     ACEPTAR: `Se confirmó el nuevo horario: ${out.row.fecha_preferida} a las ${out.row.hora_preferida}.`,
-    RECHAZAR: out.contrapropuesta ? `Te proponen otro horario: ${out.contrapropuesta.fecha} a las ${out.contrapropuesta.hora}.` : 'Rechazaron el cambio de horario; se mantiene la cita original.',
+    RECHAZAR: out.contrapropuesta
+      ? `Te proponen otro horario: ${out.contrapropuesta.fecha} a las ${out.contrapropuesta.hora}.`
+      : out.prop.propuesta_por === out.row.id_tecnico
+        ? 'El cliente rechazó el cambio de horario; se mantiene la cita original. Si no puedes llegar, el cliente puede cancelar sin cargo y recibir su reembolso.'
+        : 'Rechazaron el cambio de horario; se mantiene la cita original.',
     CANCELAR: 'Se retiró la propuesta de cambio de horario.',
   };
   S.notify(out.row, avisos[respuesta]);

@@ -7,7 +7,7 @@ const USER_COLUMNS = `id_usuario, nombre, apellido, telefono, correo, fecha_naci
   estado_cuenta, identidad_verificada, verificado_sep, biometria_estado, version_sesion, "2FA_Activo",
   totp_secreto, disponible, preferencias, foto_archivo, foto_perfil, anonimizado, fecha_registro, bio,
   consentimiento_privacidad, estado_cedula, folio_profesional, suspendido_hasta, baneado,
-  debe_cambiar_contrasena, contrasena_temporal_expira`;
+  debe_cambiar_contrasena, contrasena_temporal_expira, telefono_verificado`;
 
 async function findUserByEmail(email, db = getPool()) {
   const { rows } = await db.query(`SELECT ${USER_COLUMNS} FROM usuarios WHERE correo = $1`, [String(email || '').trim().toLowerCase()]);
@@ -29,6 +29,8 @@ function publicUser(row) {
     nombre: row.nombre,
     apellido: row.apellido,
     telefono: row.telefono,
+    // El número se confirmó con un código por SMS (observación del asesor).
+    telefono_verificado: Boolean(row.telefono_verificado),
     correo: row.correo,
     fecha_nacimiento: row.fecha_nacimiento,
     id_rol: Number(row.id_rol),

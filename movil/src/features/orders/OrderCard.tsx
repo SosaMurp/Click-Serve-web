@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { color, Icon, Money, space, Surface, Text } from '../../design';
 import type { Solicitud } from '../../api/types';
-import { formatDistance, formatShortDate, formatTime12 } from '../../lib/format';
+import { formatDistance, formatShortDate, formatHorario, formatTime12 } from '../../lib/format';
 import { StatusPlate } from './StatusPlate';
 
 // Fila de orden: la placa de estado vive siempre arriba a la derecha (celda fija) y va junto a su prueba.
@@ -10,7 +10,7 @@ export function OrderCard({ s, rol, onPress, footer }: { s: Solicitud; rol: 'cli
   const who = rol === 'cliente'
     ? (s.tecnico ? `${s.tecnico.nombre} ${s.tecnico.apellido}` : null)
     : `${s.cliente_nombre || 'Cliente'} ${s.cliente_apellido || ''}`.trim();
-  const when = s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatTime12(s.hora_preferida)}` : ''}` : 'Fecha abierta';
+  const when = s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatHorario(s.hora_preferida, s.hora_fin)}` : ''}` : 'Fecha abierta';
   return (
     <Surface onPress={footer ? undefined : onPress} accessibilityLabel={`${s.categoria_nombre}, folio ${s.folio}`} style={styles.card}>
       <Pressable disabled={!footer || !onPress} onPress={onPress} accessibilityRole={footer && onPress ? 'button' : undefined} accessibilityLabel={footer ? `Ver ${s.categoria_nombre}, folio ${s.folio}` : undefined}>

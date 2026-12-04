@@ -14,7 +14,7 @@ import { RequestCard } from '@/src/features/tech/RequestCard';
 import { NextStopCard, ScheduledRow } from '@/src/features/tech/NextStopCard';
 import { useResumenTecnico, useTrabajos, Vista } from '@/src/features/tech/hooks';
 import { SuspensionBanner } from '@/src/features/account/SancionesHost';
-import { dialog } from '@/src/ui/dialog';
+import { TelefonoBanner } from '@/src/features/account/TelefonoHost';
 import { toast } from '@/src/ui/toast';
 
 // RF-21/58/111/122/123: Panel de Trabajo del técnico (referencia). Abre en NUEVAS con contadores por pestaña.
@@ -53,11 +53,11 @@ export default function Trabajos() {
   }
 
   async function discard(s: Solicitud) {
-    const ok = await dialog.confirm({ title: '¿Rechazar esta solicitud?', message: 'Ya no te aparecerá en la lista.', confirmText: 'Rechazar' });
-    if (!ok) return;
+    // "No mostrar": solo la oculta para este técnico; la solicitud sigue disponible para los demás.
     setBusy(`d${s.id_solicitud}`);
     try {
       await solicitudesApi.descartar(s.id_solicitud);
+      toast.success('Listo, ya no te la mostraremos.');
       lista.reload();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -76,6 +76,7 @@ export default function Trabajos() {
       header={<PanelHeader nombre={user?.nombre} apellido={user?.apellido} resumen={resumen.data} />}
     >
       <SuspensionBanner style={styles.gap} />
+      <TelefonoBanner style={styles.gap} />
       {user && !user.aprobado ? (
         <Banner tone="warning" title="Tu cuenta está en revisión" body="Podrás aceptar trabajos cuando aprobemos tus documentos." action={<Button title="Ver verificación" variant="text" onPress={() => router.push('/verificacion')} />} style={styles.gap} />
       ) : null}

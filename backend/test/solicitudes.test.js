@@ -28,6 +28,7 @@ async function crearSolicitud(token, body = {}, headers = idem()) {
       direccion: 'Av. Lázaro Cárdenas 120, Centro, Lázaro Cárdenas',
       fecha_preferida: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       hora_preferida: '10:30',
+      hora_fin: '13:00',
       latitud: 17.958,
       longitud: -102.199,
       ...body,
@@ -51,7 +52,7 @@ async function hastaCotizada() {
   const c = await cliente();
   const t = await tecnico();
   await getPool().query(
-    "INSERT INTO especialidades_tecnico (id_usuario, nombre, categoria, estado, activa, precio_base) VALUES ($1, 'Electricidad', 'ELECTRICIDAD', 'VERIFICADA', true, 1160)",
+    "UPDATE especialidades_tecnico SET precio_base = 1160 WHERE id_usuario = $1 AND categoria = 'ELECTRICIDAD'",
     [t.id]
   );
   const s = (await crearSolicitud(c.token)).body.solicitud;
@@ -151,6 +152,19 @@ test('custodia: sin pagar el técnico no ve la dirección ni puede salir; al pag
 
   const visible = await api(server.url, 'GET', `/api/solicitudes/${id}`, { token: t.token });
   assert.match(visible.body.solicitud.direccion, /Lázaro Cárdenas 120/);
+  assert.equal(visible.body.solicitud.direccion_visible, true);
+  // Ya en el domicilio (y en el historial) el técnico deja de ver la dirección exacta; el cliente sí la ve.
+  for (const estado of ['EN_SITIO', 'EN_PROCESO', 'FINALIZADA']) {
+    await getPool().query('UPDATE solicitudes_servicio SET estado = $1 WHERE id_solicitud = $2', [estado, id]);
+    const tec = (await api(server.url, 'GET', `/api/solicitudes/${id}`, { token: t.token })).body.solicitud;
+    assert.equal(tec.direccion, undefined, `oculta en ${estado}`);
+    assert.equal(tec.latitud, undefined);
+    assert.equal(tec.direccion_visible, false);
+    assert.ok(tec.zona);
+    const cli = (await api(server.url, 'GET', `/api/solicitudes/${id}`, { token: c.token })).body.solicitud;
+    assert.match(cli.direccion, /Lázaro Cárdenas 120/);
+  }
+  await getPool().query("UPDATE solicitudes_servicio SET estado = 'ASIGNADA' WHERE id_solicitud = $1", [id]);
   // El teléfono nunca se comparte, ni con la custodia pagada: todo va por el chat de la app.
   assert.equal(visible.body.solicitud.cliente_telefono, undefined);
   assert.equal((await api(server.url, 'GET', `/api/solicitudes/${id}/chat`, { token: c.token })).body.bloqueado, undefined);
@@ -280,7 +294,7 @@ test('precio base del técnico: solo dentro del rango de la categoría', async (
   }
   const ok = await api(server.url, 'PATCH', `/api/tecnico/especialidades/${idEsp}/precio`, { token: t.token, body: { precio_base: '350' } });
   assert.equal(ok.status, 200);
-  assert.equal(ok.body.especialidades[0].precio_base, '350.00');
+  assert.equal(ok.body.especialidades.find((e) => e.categoria === 'PLOMERIA').precio_base, '350.00');
 });
 
 test('custodia: tarjeta declinada no libera la dirección y la orden sigue esperando aprobación', async () => {
@@ -325,9 +339,11 @@ test('si el folio generado ya existe, se genera otro en vez de fallar', async ()
   const original = S.folio;
   const primera = (await crearSolicitud(c.token)).body.solicitud;
   let llamadas = 0;
+  // Otro cliente: el cliente nuevo solo puede tener una solicitud activa.
+  const c2 = await cliente();
   S.folio = (prefix) => (prefix === 'SRV' && (llamadas += 1) === 1 ? primera.folio : original(prefix));
   try {
-    const res = await crearSolicitud(c.token);
+    const res = await crearSolicitud(c2.token);
     assert.equal(res.status, 201);
     assert.notEqual(res.body.solicitud.folio, primera.folio);
   } finally {
@@ -349,19 +365,50 @@ test('un técnico suspendido no se puede proponer y su latido lo deja fuera de l
   assert.equal(latido.body.disponible, false);
 });
 
-test('programar para hoy a una hora que ya pasó se rechaza; hoy en México sí se acepta', async () => {
+test('programar para hoy un horario que ya pasó se rechaza; hoy en México sí se acepta', async () => {
   const { nowMx } = require('../src/lib/dates');
   const c = await cliente();
   const ahora = nowMx();
-  if (ahora.hora !== '00:00') {
-    const pasada = await crearSolicitud(c.token, { fecha_preferida: ahora.fecha, hora_preferida: '00:00' });
+  if (ahora.hora > '00:01') {
+    // La ventana completa ya pasó: se rechaza por la hora final.
+    const pasada = await crearSolicitud(c.token, { fecha_preferida: ahora.fecha, hora_preferida: '00:00', hora_fin: '00:01' });
     assert.equal(pasada.status, 400);
-    assert.equal(pasada.body.field, 'hora_preferida');
+    assert.equal(pasada.body.field, 'hora_fin');
   }
   if (ahora.hora < '23:58') {
-    const luego = await crearSolicitud(c.token, { fecha_preferida: ahora.fecha, hora_preferida: '23:59' });
+    const luego = await crearSolicitud(c.token, { fecha_preferida: ahora.fecha, hora_preferida: '23:58', hora_fin: '23:59' });
     assert.equal(luego.status, 201);
   }
+});
+
+test('ventana de horario: la hora final debe ser posterior al inicio y es obligatoria al programar', async () => {
+  const c = await cliente();
+  const al = await crearSolicitud(c.token, { hora_preferida: '15:00', hora_fin: '13:00' });
+  assert.equal(al.status, 400);
+  assert.equal(al.body.field, 'hora_fin');
+  const sinFin = await crearSolicitud(c.token, { hora_fin: undefined });
+  assert.equal(sinFin.status, 400);
+  assert.equal(sinFin.body.field, 'hora_fin');
+  const ok = await crearSolicitud(c.token, { hora_preferida: '13:00', hora_fin: '15:00' });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.solicitud.hora_preferida, '13:00');
+  assert.equal(ok.body.solicitud.hora_fin, '15:00');
+});
+
+test('cliente nuevo: un solo servicio activo y sin "lo antes posible"', async () => {
+  const c = await cliente();
+  const pronto = await crearSolicitud(c.token, { fecha_preferida: null, hora_preferida: null, hora_fin: null });
+  assert.equal(pronto.status, 400);
+  assert.equal(pronto.body.field, 'fecha_preferida');
+  assert.equal((await crearSolicitud(c.token)).status, 201);
+  const segunda = await crearSolicitud(c.token);
+  assert.equal(segunda.status, 409);
+  assert.equal(segunda.body.code, 'ACTIVE_LIMIT');
+  const nivel = await api(server.url, 'GET', '/api/cliente/nivel', { token: c.token });
+  assert.equal(nivel.status, 200);
+  assert.equal(nivel.body.nivel.nivel, 1);
+  assert.equal(nivel.body.nivel.max_activos, 1);
+  assert.equal(nivel.body.nivel.activos, 1);
 });
 
 test('un cliente pendiente de aprobación no puede crear solicitudes', async () => {
@@ -565,22 +612,42 @@ test('el cliente cancela sin cargo antes de iniciar el trabajo; después ya no',
   assert.equal(tarde.status, 409);
 });
 
-test('el técnico cancela en ruta: la solicitud vuelve a buscar técnico sin él y la custodia se reembolsa', async () => {
+test('el técnico no puede abandonar el servicio con el pago en custodia; antes del pago sí lo libera', async () => {
+  // Antes del pago: el técnico cancela con motivo y la solicitud vuelve a buscar técnico sin él.
+  const antes = await hastaCotizada();
+  const sinMotivo = await api(server.url, 'POST', `/api/solicitudes/${antes.id}/cancelar`, { token: antes.t.token, body: {} });
+  assert.equal(sinMotivo.status, 400);
+  const libre = await api(server.url, 'POST', `/api/solicitudes/${antes.id}/cancelar`, { token: antes.t.token, body: { motivo: 'Se descompuso mi vehículo' } });
+  assert.equal(libre.status, 200);
+  assert.equal(libre.body.solicitud.estado, 'PENDIENTE');
+  assert.equal(libre.body.solicitud.id_tecnico, null);
+  const nuevas = await api(server.url, 'GET', '/api/solicitudes/tecnico?vista=nuevas', { token: antes.t.token });
+  assert.equal(nuevas.body.solicitudes.some((x) => x.id_solicitud === antes.id), false);
+
+  // Con el precio base en custodia ya no puede abandonarlo: debe reprogramar o reportar.
   const { c, t, id } = await hastaCotizada();
   await api(server.url, 'POST', `/api/solicitudes/${id}/custodia`, { token: c.token, headers: idem(), body: { id_metodo: await tarjeta(c.id) } });
   assert.equal((await api(server.url, 'PATCH', `/api/solicitudes/${id}/estado`, { token: t.token, body: { estado: 'EN_CAMINO' } })).status, 200);
-  const sinMotivo = await api(server.url, 'POST', `/api/solicitudes/${id}/cancelar`, { token: t.token, body: {} });
-  assert.equal(sinMotivo.status, 400);
   const res = await api(server.url, 'POST', `/api/solicitudes/${id}/cancelar`, { token: t.token, body: { motivo: 'Se descompuso mi vehículo' } });
-  assert.equal(res.status, 200);
-  assert.equal(res.body.solicitud.estado, 'PENDIENTE');
-  assert.equal(res.body.solicitud.id_tecnico, null);
-  const nuevas = await api(server.url, 'GET', '/api/solicitudes/tecnico?vista=nuevas', { token: t.token });
-  assert.equal(nuevas.body.solicitudes.some((x) => x.id_solicitud === id), false);
-  const row = await getPool().query('SELECT estado_pago, direccion_liberada FROM solicitudes_servicio WHERE id_solicitud = $1', [id]);
-  assert.deepEqual(row.rows[0], { estado_pago: 'REEMBOLSO_PENDIENTE', direccion_liberada: false });
-  const k = await getPool().query('SELECT estado FROM custodias WHERE id_solicitud = $1', [id]);
-  assert.equal(k.rows[0].estado, 'REEMBOLSO_PENDIENTE');
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, 'CUSTODY_LOCKED');
+});
+
+test('si el cliente rechaza el cambio de horario del técnico, cancelar no cobra la visita', async () => {
+  const { c, t, id } = await hastaCotizada();
+  await api(server.url, 'POST', `/api/solicitudes/${id}/custodia`, { token: c.token, headers: idem(), body: { id_metodo: await tarjeta(c.id) } });
+  assert.equal((await api(server.url, 'PATCH', `/api/solicitudes/${id}/estado`, { token: t.token, body: { estado: 'EN_CAMINO' } })).status, 200);
+  const manana = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const prop = await api(server.url, 'POST', `/api/solicitudes/${id}/reprogramaciones`, { token: t.token, body: { fecha: manana, hora: '17:00', motivo: 'Voy retrasado' } });
+  assert.equal(prop.status, 201);
+  const idProp = prop.body.reprogramacion?.id_reprogramacion ?? prop.body.propuesta?.id_reprogramacion;
+  const rech = await api(server.url, 'PATCH', `/api/reprogramaciones/${idProp}`, { token: c.token, body: { respuesta: 'RECHAZAR' } });
+  assert.equal(rech.status, 200);
+  const cancel = await api(server.url, 'POST', `/api/solicitudes/${id}/cancelar`, { token: c.token, body: { motivo: 'No puede venir en mi horario' } });
+  assert.equal(cancel.status, 200);
+  const row = await getPool().query('SELECT cargo_cancelacion, estado_pago FROM solicitudes_servicio WHERE id_solicitud = $1', [id]);
+  assert.equal(row.rows[0].cargo_cancelacion, null);
+  assert.equal(row.rows[0].estado_pago, 'REEMBOLSO_PENDIENTE');
 });
 
 test('incidencia "no se presentó" suspende la orden; reasignar y cancelar sin cargo', async () => {
@@ -733,4 +800,22 @@ test('las fotos de la solicitud se sirven con URL firmada (sin cabecera de sesi�
   const res = await fetch(server.url + det.body.solicitud.imagenes[0].url);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'image/png');
+});
+
+test('bandeja de chats agrupada por servicio: nombre del servicio, con quién y el último mensaje', async () => {
+  const { c, t, id } = await hastaEnProceso();
+  await getPool().query("INSERT INTO mensajes_chat (id_solicitud, id_emisor, mensaje) VALUES ($1, $2, 'Voy por el material')", [id, t.id]);
+  const delCliente = await api(server.url, 'GET', '/api/chats/servicios', { token: c.token });
+  assert.equal(delCliente.status, 200);
+  const chat = delCliente.body.chats.find((x) => x.id_solicitud === id);
+  assert.equal(chat.ultimo_mensaje, 'Voy por el material');
+  assert.equal(chat.ultimo_es_mio, false);
+  assert.equal(chat.otro.id_usuario, t.id);
+  assert.equal(chat.activo, true);
+  assert.ok(chat.servicio_nombre);
+  const delTecnico = await api(server.url, 'GET', '/api/chats/servicios', { token: t.token });
+  const suyo = delTecnico.body.chats.find((x) => x.id_solicitud === id);
+  assert.equal(suyo.otro.id_usuario, c.id);
+  assert.equal(suyo.ultimo_es_mio, true);
+  assert.equal(suyo.otro.telefono, undefined, 'sin datos de contacto');
 });

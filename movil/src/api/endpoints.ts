@@ -1,8 +1,9 @@
 import { api } from './client';
 import { buildForm } from '../lib/files';
-import type {
+import type { FotosVida, PasoVida } from '../features/auth/PruebaVida';
+import type { NivelCliente,
   Billetera, Categoria, ChatMensaje, Comprobante, Contadores, Direccion, Documento, Especialidad, Incidencia,
-  IneRegistro, IneResultado, ItemPortafolio, LocalFile, Movimiento, PerfilTecnico, Reprogramacion, ResumenTecnico, Sesion, Solicitud,
+  IneRegistro, IneResultado, ItemPortafolio, LocalFile, ServicioPropio, ChatServicio, Movimiento, PerfilTecnico, Reprogramacion, ResumenTecnico, Sesion, Solicitud,
   Tarea, Tarjeta, TecnicoRecomendado, Ticket, TicketMensaje, User, Desglose, PrecioServicio, } from './types';
 
 type Msg = { mensaje: string };
@@ -23,6 +24,10 @@ export const authApi = {
   verify2fa: (reto: string, codigo: string) => api.post<{ usuario: User; token: string }>('/api/login/verify-2fa', { reto, codigo }),
   register: async (data: Record<string, string>, files: { ine_frente: LocalFile; ine_reverso: LocalFile; rostro: LocalFile }) =>
     api.upload<{ mensaje: string; id_usuario: number }>('POST', '/api/register', await buildForm(data, files)),
+  // Prueba de vida del registro: reto firmado (5 min) y, con las tres fotos, el ticket del rostro.
+  retoVida: () => api.post<{ reto: string; pasos: PasoVida[] }>('/api/biometria/reto'),
+  vida: async (reto: string, f: FotosVida) =>
+    api.upload<{ vivo: boolean; ticket_rostro: string }>('POST', '/api/biometria/vida', await buildForm({ reto }, f)),
   verifyEmail: (email: string, token: string) => api.post<{ usuario: User; token: string }>('/api/verify-token', { email, token }),
   // RF-25: cada lado de la INE se verifica al tomar la foto; el reverso necesita el ticket del frente y, con
   // la verificación de Didit, también la foto del frente (las dos caras se verifican juntas).
@@ -50,9 +55,12 @@ export const cuentaApi = {
   exportData: () => api.get<Record<string, unknown>>('/api/cuenta/exportar'),
   deleteAccount: (password: string) => api.delete<Msg>('/api/cuenta', { password }),
   pushToken: (push_token: string) => api.post<Msg>('/api/usuario/push-token', { push_token }),
-  startBiometric: () => api.post<{ verificacion: { id_verificacion: string; estado: string } }>('/api/biometria/solicitar'),
-  compareBiometric: async (id: string, live: LocalFile) =>
-    api.upload<{ estado: 'APROBADO' | 'RECHAZADO'; match: boolean }>('POST', `/api/biometria/${id}/compare`, await buildForm({}, { live_image: live })),
+  startBiometric: () => api.post<{ verificacion: { id_verificacion: string; estado: string }; pasos: PasoVida[] }>('/api/biometria/solicitar'),
+  compareBiometric: async (id: string, f: FotosVida) =>
+    api.upload<{ estado: 'APROBADO' | 'RECHAZADO'; match: boolean }>('POST', `/api/biometria/${id}/compare`, await buildForm({}, f)),
+  // Verificación del teléfono con un código por SMS.
+  telefonoCodigo: () => api.post<{ mensaje: string; telefono?: string; telefono_verificado?: boolean }>('/api/telefono/codigo'),
+  telefonoVerificar: (codigo: string) => api.post<{ mensaje: string; usuario: User }>('/api/telefono/verificar', { codigo }),
 };
 
 // ───────────────────────── Solicitudes ─────────────────────────
@@ -64,6 +72,7 @@ export type NuevaSolicitud = {
   referencias?: string;
   fecha_preferida?: string | null;
   hora_preferida?: string | null;
+  hora_fin?: string | null;
   latitud?: number | null;
   longitud?: number | null;
 };
@@ -73,8 +82,14 @@ export const solicitudesApi = {
   crear: async (data: NuevaSolicitud, fotos: LocalFile[], key: string) =>
     api.upload<{ solicitud: Solicitud; folio: string }>('POST', '/api/solicitudes', await buildForm(data, { imagenes: fotos }), { idempotencyKey: key }),
   delCliente: () => api.get<{ solicitudes: Solicitud[] }>('/api/solicitudes/cliente'),
+  nivel: () => api.get<{ nivel: NivelCliente }>('/api/cliente/nivel'),
   delTecnico: (vista: 'nuevas' | 'en_curso' | 'historial') => api.get<{ solicitudes: Solicitud[]; contadores: Contadores }>(`/api/solicitudes/tecnico?vista=${vista}`),
   detalle: (id: number | string) => api.get<{ solicitud: Solicitud }>(`/api/solicitudes/${id}`),
+  // Vista previa antes de pedir: técnicos cercanos libres en el horario elegido.
+  disponibles: (q: { categoria: string; id_servicio?: number | null; latitud?: number | null; longitud?: number | null; fecha?: string | null; hora?: string | null; hora_fin?: string | null }) => {
+    const p = Object.entries(q).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+    return api.get<{ tecnicos: TecnicoRecomendado[] }>(`/api/tecnicos/disponibles?${p}`);
+  },
   recomendados: (id: number | string) => api.get<{ tecnicos: TecnicoRecomendado[] }>(`/api/tecnicos/recomendados?id_solicitud=${id}`),
   proponer: (id: number | string, id_tecnico: number) => api.post<{ solicitud: Solicitud; mensaje: string }>(`/api/solicitudes/${id}/proponer-tecnico`, { id_tecnico }),
   automatica: (id: number | string) => api.post<{ solicitud: Solicitud; mensaje: string }>(`/api/solicitudes/${id}/busqueda-automatica`),
@@ -144,6 +159,13 @@ export const direccionesApi = {
 // ───────────────────────── Técnico ─────────────────────────
 export const tecnicoApi = {
   // Precios por servicio del catálogo (dentro del rango; un cambio por semana por servicio).
+  // Servicios personalizados (solo en su perfil; solo se le pueden pedir a él).
+  serviciosPropios: () => api.get<{ servicios: ServicioPropio[] }>('/api/tecnico/servicios-propios'),
+  crearServicioPropio: (body: { categoria: string; nombre: string; descripcion?: string; precio: string }) =>
+    api.post<{ servicio: ServicioPropio; servicios: ServicioPropio[] }>('/api/tecnico/servicios-propios', body),
+  editarServicioPropio: (id: number, body: { nombre?: string; descripcion?: string; precio?: string; activo?: boolean }) =>
+    api.patch<{ servicio: ServicioPropio; servicios: ServicioPropio[] }>(`/api/tecnico/servicios-propios/${id}`, body),
+  borrarServicioPropio: (id: number) => api.delete<{ servicios: ServicioPropio[] }>(`/api/tecnico/servicios-propios/${id}`),
   precios: () => api.get<{ servicios: PrecioServicio[]; dias_entre_cambios: number }>('/api/tecnico/precios'),
   fijarPrecio: (idServicio: number, precio: string) => api.patch<{ mensaje: string; servicios: PrecioServicio[] }>(`/api/tecnico/precios/${idServicio}`, { precio }),
   resumen: () => api.get<ResumenTecnico>('/api/tecnico/resumen'),
@@ -153,7 +175,14 @@ export const tecnicoApi = {
   perfil: (id: number | string) => api.get<{ tecnico: PerfilTecnico }>(`/api/tecnicos/${id}/perfil`),
   cercanos: (latitud: number, longitud: number) => api.get<{ tecnicos: { id_usuario: number; nombre: string; calificacion: string | null; latitud: number; longitud: number }[] }>(`/api/tecnicos/cercanos?latitud=${latitud}&longitud=${longitud}`),
   especialidades: () => api.get<{ especialidades: Especialidad[] }>('/api/tecnico/especialidades'),
-  agregarEspecialidad: (categoria: string) => api.post<{ especialidad: Especialidad }>('/api/tecnico/especialidades', { categoria }),
+  // Nueva especialidad: lleva comprobante (título, certificado o diplomado) y queda en revisión del administrador.
+  // Sin comprobante solo sirve para reactivar una especialidad ya aprobada.
+  agregarEspecialidad: async (categoria: string, comprobante?: LocalFile | null) =>
+    comprobante
+      ? api.upload<{ especialidad: Especialidad; especialidades: Especialidad[]; mensaje: string }>('POST', '/api/tecnico/especialidades', await buildForm({ categoria }, { comprobante }))
+      : api.post<{ especialidad: Especialidad; especialidades: Especialidad[]; mensaje: string }>('/api/tecnico/especialidades', { categoria }),
+  reenviarComprobante: async (id: number, comprobante: LocalFile) =>
+    api.upload<{ especialidades: Especialidad[]; mensaje: string }>('POST', `/api/tecnico/especialidades/${id}/comprobante`, await buildForm({}, { comprobante })),
   alternarEspecialidad: (id: number, activa: boolean) => api.patch<{ especialidad: Especialidad }>(`/api/tecnico/especialidades/${id}/toggle`, { activa }),
   quitarEspecialidad: (id: number) => api.delete<Msg>(`/api/tecnico/especialidades/${id}`),
   precioEspecialidad: (id: number, precio_base: string) => api.patch<{ especialidades: Especialidad[] }>(`/api/tecnico/especialidades/${id}/precio`, { precio_base }),
@@ -199,6 +228,11 @@ export type ConversacionDirecta = {
 };
 
 export type MensajeDirecto = Omit<ChatMensaje, 'id_solicitud'> & { id_conversacion: number };
+
+// Chats de servicios agrupados por servicio, con el último mensaje.
+export const chatsApi = {
+  servicios: () => api.get<{ chats: ChatServicio[] }>('/api/chats/servicios'),
+};
 
 export const chatDirectoApi = {
   abrir: (idTecnico: number) => api.post<{ conversacion: { id_conversacion: number; id_tecnico: number } }>('/api/chat-directo', { id_tecnico: idTecnico }),

@@ -225,4 +225,4 @@ async function verifyIne({ buffer, lado, registro, frente }) {
   return { ...r, comprobaciones: [result('calidad', true, 'Foto nítida y con buena luz.'), ...r.comprobaciones] };
 }
 
-module.exports = { verifyIne, analyzeQuality, closeOcr, MOTIVOS };
+module.exports = { verifyIne, analyzeQuality, closeOcr, ocrText, MOTIVOS };

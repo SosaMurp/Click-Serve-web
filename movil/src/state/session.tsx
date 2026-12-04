@@ -34,10 +34,28 @@ async function registerPushToken() {
     // muestra un error. Se registran únicamente en un build propio (EAS).
     if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
     const Notifications = await import('expo-notifications');
+    if (Platform.OS === 'android') {
+      // Android 13+: el permiso no se pide hasta que exista al menos un canal, y el token se obtiene después
+      // de crearlos. "default" es el canal de las notificaciones normales (defaultChannel en app.config.js).
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Avisos de tus servicios',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        vibrationPattern: [0, 250, 150, 250],
+      });
+      // RNF-16: canal propio para las alertas SOS, con importancia máxima (suena y aparece aunque haya otras).
+      await Notifications.setNotificationChannelAsync('sos', {
+        name: 'Alertas SOS',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'default',
+        vibrationPattern: [0, 400, 200, 400],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      });
+    }
     const perm = await Notifications.getPermissionsAsync();
     const status = perm.status === 'granted' ? perm.status : (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted') return;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     const { data } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     if (data) await cuentaApi.pushToken(data);
   } catch {

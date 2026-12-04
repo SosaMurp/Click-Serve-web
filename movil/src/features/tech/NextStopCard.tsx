@@ -3,12 +3,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, Button, color, Icon, space, Surface, Text } from '../../design';
 import type { Solicitud } from '../../api/types';
 import { estadoInfo } from '../../lib/estado';
-import { etaMinutes, formatShortDate, formatTime12 } from '../../lib/format';
+import { etaMinutes, formatShortDate, formatHorario, formatTime12 } from '../../lib/format';
 import { InfoBox } from './RequestCard';
 
 const whenText = (s: Solicitud) => {
   const dia = s.fecha_preferida ? formatShortDate(s.fecha_preferida) : 'Hoy';
-  return s.hora_preferida ? `${dia} · ${formatTime12(s.hora_preferida)}` : dia;
+  return s.hora_preferida ? `${dia} · ${formatHorario(s.hora_preferida, s.hora_fin)}` : dia;
 };
 
 // "SIGUIENTE DESTINO" (referencia, pestaña En curso): cliente, zona y categoría, CITA y ESTATUS,
@@ -56,7 +56,7 @@ export function ScheduledRow({ s, onPress }: { s: Solicitud; onPress: () => void
         <Text variant="overline" tone="muted" numberOfLines={1}>{[s.zona, s.categoria_nombre].filter(Boolean).join(' · ')}</Text>
       </View>
       <View style={styles.time}>
-        <Text variant="subtitle" weight="700" tabular>{s.hora_preferida ? formatTime12(s.hora_preferida) : '—'}</Text>
+        <Text variant="subtitle" weight="700" tabular>{s.hora_preferida ? formatHorario(s.hora_preferida, s.hora_fin) : '—'}</Text>
         <Text variant="overline" tone="muted">{s.fecha_preferida ? formatShortDate(s.fecha_preferida) : 'Abierta'}</Text>
       </View>
     </Surface>

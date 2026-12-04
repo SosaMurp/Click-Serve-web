@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AppBar, Banner, Button, Checkbox, color, DateField, Screen, Segmented, space, Text, TextField,
 } from '@/src/design';
-import { DocCapture } from '@/src/features/auth/DocCapture';
+import { PruebaVida } from '@/src/features/auth/PruebaVida';
 import { IneCapture, type IneValue } from '@/src/features/ine/IneCapture';
 import { PasswordChecklist } from '@/src/features/auth/PasswordChecklist';
 import { authApi } from '@/src/api/endpoints';
@@ -43,6 +43,8 @@ export default function Registro() {
   const [ineFrente, setIneFrente] = useState<IneValue | null>(null);
   const [ineReverso, setIneReverso] = useState<IneValue | null>(null);
   const [rostro, setRostro] = useState<LocalFile | null>(null);
+  const [ticketRostro, setTicketRostro] = useState<string | null>(null);
+  const retoRef = useRef('');
   const [acepta, setAcepta] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export default function Registro() {
       if (confirm !== password) e.confirm = 'Las contraseñas no coinciden.';
     }
     if (s === 2) {
-      if (!ineFrente || !ineReverso || !rostro) e.docs = 'Toma las tres fotos: tu credencial debe quedar verificada (frente y reverso) y tu rostro.';
+      if (!ineFrente || !ineReverso || !rostro || !ticketRostro) e.docs = 'Verifica tu credencial (frente y reverso) y haz la prueba de vida de tu rostro.';
       if (!acepta) e.acepta = 'Debes aceptar el aviso de privacidad y los términos.';
     }
     setErrors(e);
@@ -83,7 +85,7 @@ export default function Registro() {
   const next = () => { if (validate(step)) setStep((s) => s + 1); };
 
   const submit = async () => {
-    if (!validate(2) || !ineFrente || !ineReverso || !rostro || !fecha) return;
+    if (!validate(2) || !ineFrente || !ineReverso || !rostro || !ticketRostro || !fecha) return;
     setLoading(true);
     setServerError(null);
     try {
@@ -91,7 +93,7 @@ export default function Registro() {
         {
           nombre: normalizePersonName(nombre) ?? nombre.trim(), apellidos: normalizePersonName(apellidos, 80) ?? apellidos.trim(), telefono, email: normalizeEmail(email),
           fechaNacimiento: fecha, password, perfil: rol === 'tecnico' ? '2' : '1', acepta_privacidad: 'true',
-          ticket_ine_frente: ineFrente.ticket, ticket_ine_reverso: ineReverso.ticket,
+          ticket_ine_frente: ineFrente.ticket, ticket_ine_reverso: ineReverso.ticket, ticket_rostro: ticketRostro,
         },
         { ine_frente: ineFrente.file, ine_reverso: ineReverso.file, rostro }
       );
@@ -101,6 +103,10 @@ export default function Registro() {
       if (e instanceof ApiError && e.code === 'INE_NOT_VERIFIED') {
         setIneFrente(null);
         setIneReverso(null);
+        setErrors({ docs: e.message });
+      } else if (e instanceof ApiError && e.code === 'LIVENESS_REQUIRED') {
+        setRostro(null);
+        setTicketRostro(null);
         setErrors({ docs: e.message });
       } else if (e instanceof ApiError && e.code === 'USER_EXISTS') {
         setServerError('Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.');
@@ -187,7 +193,20 @@ export default function Registro() {
             onChange={(v) => { setIneReverso(v); clear('docs'); }}
             disabled={!ineFrente}
           />
-          <DocCapture step={3} title="Tu rostro" hint="De frente, sin lentes oscuros ni gorra." icon="smile" file={rostro} onChange={(f) => { setRostro(f); clear('docs'); }} front disabled={!ineReverso} />
+          <PruebaVida
+            step={3}
+            title="Tu rostro (prueba de vida)"
+            disabled={!ineReverso}
+            listo={!!ticketRostro}
+            onReiniciar={() => { setRostro(null); setTicketRostro(null); }}
+            iniciar={async () => { const r = await authApi.retoVida(); retoRef.current = r.reto; return r.pasos; }}
+            enviar={async (f) => {
+              const r = await authApi.vida(retoRef.current, f);
+              setRostro(f.frente);
+              setTicketRostro(r.ticket_rostro);
+              clear('docs');
+            }}
+          />
           {errors.docs ? <Text variant="caption" tone="danger" style={styles.docsError}>{errors.docs}</Text> : null}
           <Checkbox checked={acepta} onChange={(v) => { setAcepta(v); clear('acepta'); }} error={errors.acepta}>
             <Text variant="bodySm" tone="soft">

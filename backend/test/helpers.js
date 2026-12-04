@@ -12,6 +12,8 @@ process.env.FILES_SECRET = 'test-files-secret';
 // Didit, Stripe): valores vacíos, que dotenv no sobrescribe. Cada prueba que necesita una llave pone una falsa.
 for (const k of ['SMTP_USER', 'SMTP_PASS', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM', 'CONEKTA_PRIVATE_KEY', 'INE_PROVIDER', 'INE_PROVIDER_KEY',
   'DIDIT_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) process.env[k] = '';
+// Todas las pruebas salen de 127.0.0.1: el bloqueo automático de IP (RNF-06) se prueba aparte con un límite bajo.
+process.env.IP_BLOQUEO_FALLOS = '100000';
 
 const http = require('http');
 const { randomUUID } = require('crypto');
@@ -42,7 +44,7 @@ async function startServer() {
 }
 
 let userCounter = 0;
-async function createUser({ rol = 1, aprobado = true, password = 'Prueba#2026', nombre, latitud, longitud, disponible } = {}) {
+async function createUser({ rol = 1, aprobado = true, password = 'Prueba#2026', nombre, latitud, longitud, disponible, especialidades = true, telefonoVerificado = true } = {}) {
   userCounter += 1;
   const email = `u${userCounter}.${randomUUID().slice(0, 6)}@prueba.test`;
   const hash = await bcrypt.hash(password, 4);
@@ -64,10 +66,31 @@ async function createUser({ rol = 1, aprobado = true, password = 'Prueba#2026', 
       disponible ?? false,
     ]
   );
+  // Los usuarios de prueba tienen el teléfono verificado (con telefonoVerificado: false, sin verificar).
+  if (telefonoVerificado) await getPool().query('UPDATE usuarios SET telefono_verificado = NOW() WHERE id_usuario = $1', [rows[0].id_usuario]);
+  // Los técnicos de prueba tienen aprobadas todas las especialidades (con especialidades: false, ninguna).
+  if (rol === 2 && especialidades) {
+    await getPool().query(
+      `INSERT INTO especialidades_tecnico (id_usuario, nombre, categoria, estado, activa)
+       SELECT $1, nombre, codigo, 'VERIFICADO', true FROM categorias_servicio`,
+      [rows[0].id_usuario]
+    );
+  }
   return { id: rows[0].id_usuario, email, password, rol };
 }
 
+// Desde las observaciones del asesor el cliente nuevo debe indicar día y ventana de horario. Las pruebas que no
+// prueban el horario crean la solicitud para mañana de 9:00 a 18:00 (las que sí lo prueban mandan sus campos).
+function horarioPorDefecto() {
+  const d = new Date(Date.now() + 36 * 3600 * 1000);
+  return { fecha_preferida: d.toISOString().slice(0, 10), hora_preferida: '09:00', hora_fin: '18:00' };
+}
+
 async function api(base, method, path, { token, body, headers = {}, form } = {}) {
+  if (method === 'POST' && path === '/api/solicitudes') {
+    if (body && typeof body === 'object' && !('fecha_preferida' in body)) body = { ...horarioPorDefecto(), ...body };
+    if (form && !form.has('fecha_preferida')) for (const [k, v] of Object.entries(horarioPorDefecto())) form.append(k, v);
+  }
   const init = { method, headers: { ...headers } };
   if (token) init.headers.Authorization = `Bearer ${token}`;
   if (form) {

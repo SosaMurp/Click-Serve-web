@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { getPool, withTransaction } = require('../db/pool');
 const { auth } = require('../middleware/auth');
 const { rateLimit, byIpAndEmail } = require('../middleware/rateLimit');
+const vida = require('../services/vida');
 const { fail } = require('../lib/http');
 const { audit } = require('../lib/audit');
 const { sanitizeText } = require('../lib/sanitize');
@@ -210,6 +211,12 @@ router.post('/api/register', registerLimiter, registroUpload, async (req, res) =
   };
   if (!files.INE_FRENTE || !files.INE_REVERSO || !files.ROSTRO) {
     return fail(res, 400, 'DOCUMENTS_REQUIRED', 'Fotografía el frente y reverso de tu INE y tu rostro para verificar tu identidad.');
+  }
+
+  // Prueba de vida: la foto del rostro debe ser la de frente de una prueba de vida superada
+  // (POST /api/biometria/vida), así no se puede registrar con la foto de otra persona o de una pantalla.
+  if (!vida.rostroVerificado(b.ticket_rostro, files.ROSTRO)) {
+    return fail(res, 400, 'LIVENESS_REQUIRED', 'Haz la prueba de vida de tu rostro antes de crear tu cuenta.');
   }
 
   // RF-25: la INE debe venir verificada por POST /api/ine/verificar: un ticket por lado, ligado a la misma
@@ -468,6 +475,31 @@ router.post('/api/verify-login-admin', codeLimiter, async (req, res) => {
     },
     token,
   });
+});
+
+// ───────── Verificación del teléfono (observación del asesor) ─────────
+// Se envía un código de 6 dígitos por SMS (Twilio; en desarrollo se simula en la consola del backend) y
+// la persona lo escribe en la app. Mismas reglas que los demás códigos: 15 minutos y 5 intentos.
+const telefonoLimiter = rateLimit({ windowMs: minutes(15), max: 5, keyFn: (req) => `tel:${req.user?.id_usuario || req.ip}` });
+const mascaraTelefono = (t) => (t ? `*** *** ${String(t).replace(/\D/g, '').slice(-4)}` : null);
+
+router.post('/api/telefono/codigo', auth, telefonoLimiter, async (req, res) => {
+  const user = await findUserById(req.user.id_usuario);
+  if (!user.telefono) return fail(res, 400, 'NO_PHONE', 'Agrega tu número celular en tus datos personales.', { field: 'telefono' });
+  if (user.telefono_verificado) return res.json({ mensaje: 'Tu número ya está verificado.', telefono_verificado: true });
+  const code = await issueCode(getPool(), user.id_usuario, 'telefono', 'SMS');
+  await sendCode({ canal: 'SMS', usuario: user, code });
+  audit(req, 'TELEFONO_CODIGO_ENVIADO', 'usuario', user.id_usuario);
+  res.json({ mensaje: `Te enviamos un código por SMS al ${mascaraTelefono(user.telefono)}.`, telefono: mascaraTelefono(user.telefono) });
+});
+
+router.post('/api/telefono/verificar', auth, telefonoLimiter, async (req, res) => {
+  const idToken = await checkCode(getPool(), req.user.id_usuario, 'telefono', req.body?.codigo);
+  if (!idToken) return fail(res, 400, 'INVALID_CODE', 'El código no es correcto o ya venció. Pide uno nuevo.', { field: 'codigo' });
+  await getPool().query("UPDATE tokens_temporales SET estado_uso = 'usado' WHERE id_token = $1", [idToken]);
+  await getPool().query('UPDATE usuarios SET telefono_verificado = NOW(), fecha_actualizacion = NOW() WHERE id_usuario = $1', [req.user.id_usuario]);
+  audit(req, 'TELEFONO_VERIFICADO', 'usuario', req.user.id_usuario);
+  res.json({ mensaje: 'Tu número quedó verificado.', usuario: publicUser(await findUserById(req.user.id_usuario)) });
 });
 
 module.exports = router;

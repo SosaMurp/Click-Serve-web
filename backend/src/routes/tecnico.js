@@ -12,6 +12,7 @@ const realtime = require('../lib/realtime');
 const sanciones = require('../services/sanciones');
 const { ESTADO: S_CEDULA, iniciarValidacion, validarEnSegundoPlano } = require('../services/cedula');
 const S = require('../services/solicitudes');
+const catalogo = require('../services/catalogo');
 
 const router = express.Router();
 const db = () => getPool();
@@ -95,18 +96,19 @@ router.get('/api/tecnicos/buscar', auth, requireRole(ROL.CLIENTE), requireApprov
                      'precio', COALESCE(
                        (SELECT MIN(LEAST(srv.precio_max, GREATEST(srv.precio_min, COALESCE(pt.precio, srv.precio_sugerido))))
                           FROM servicios_catalogo srv LEFT JOIN precios_tecnico pt ON pt.id_servicio = srv.id_servicio AND pt.id_usuario = u.id_usuario
-                         WHERE srv.categoria = c.codigo AND srv.activo AND NOT srv.es_diagnostico),
+                         WHERE srv.categoria = c.codigo AND srv.activo AND NOT srv.es_diagnostico
+                           AND (srv.id_tecnico IS NULL OR srv.id_tecnico = u.id_usuario)),
                        e.precio_base, NULLIF(c.tarifa_base, 0), c.precio_min)::numeric(10,2)::text) ORDER BY c.orden), '[]'::json)
                FROM especialidades_tecnico e JOIN categorias_servicio c ON c.codigo = e.categoria
-              WHERE e.id_usuario = u.id_usuario AND e.activa) AS especialidades
+              WHERE e.id_usuario = u.id_usuario AND e.activa AND e.estado = 'VERIFICADO') AS especialidades
      FROM usuarios u
      WHERE u.id_rol = 2 AND u.anonimizado = false AND u.identidad_verificada = true
        AND UPPER(COALESCE(u.estado_cuenta, '')) IN ('ACTIVO', 'APROBADO')
        AND ($1::text IS NULL OR CONCAT(u.nombre, ' ', u.apellido) ILIKE $1 ESCAPE '\\'
             OR EXISTS (SELECT 1 FROM especialidades_tecnico e JOIN categorias_servicio c ON c.codigo = e.categoria
-                       WHERE e.id_usuario = u.id_usuario AND e.activa AND c.nombre ILIKE $1 ESCAPE '\\'))
+                       WHERE e.id_usuario = u.id_usuario AND e.activa AND e.estado = 'VERIFICADO' AND c.nombre ILIKE $1 ESCAPE '\\'))
        AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM especialidades_tecnico e
-                                        WHERE e.id_usuario = u.id_usuario AND e.activa AND e.categoria = $2))
+                                        WHERE e.id_usuario = u.id_usuario AND e.activa AND e.estado = 'VERIFICADO' AND e.categoria = $2))
      ORDER BY u.disponible DESC, calificacion DESC NULLS LAST, u.nombre
      LIMIT 30`,
     [patron, categoria]
@@ -200,8 +202,8 @@ router.get('/api/tecnicos/:id/perfil', auth, async (req, res) => {
   );
   const t = rows[0];
   if (!t) return fail(res, 404, 'NOT_FOUND', 'Técnico no encontrado.');
-  const [esp, port, certs, resenas] = await Promise.all([
-    db().query(`SELECT c.codigo, c.nombre, e.estado FROM especialidades_tecnico e JOIN categorias_servicio c ON c.codigo = e.categoria WHERE e.id_usuario = $1 AND e.activa ORDER BY c.orden`, [id]),
+  const [esp, port, certs, resenas, propios] = await Promise.all([
+    db().query(`SELECT c.codigo, c.nombre, e.estado FROM especialidades_tecnico e JOIN categorias_servicio c ON c.codigo = e.categoria WHERE e.id_usuario = $1 AND e.activa AND e.estado = 'VERIFICADO' ORDER BY c.orden`, [id]),
     db().query('SELECT id_item, titulo, descripcion, id_archivo, fecha_creacion FROM portafolio_tecnico WHERE id_usuario = $1 ORDER BY id_item DESC LIMIT 12', [id]),
     db().query("SELECT tipo, descripcion, numero, estado FROM documentos_usuario WHERE id_usuario = $1 AND tipo IN ('CERTIFICACION', 'CEDULA') AND estado = 'APROBADO'", [id]),
     db().query(
@@ -210,6 +212,7 @@ router.get('/api/tecnicos/:id/perfil', auth, async (req, res) => {
        WHERE q.id_tecnico = $1 AND q.puntuacion_tecnico IS NOT NULL ORDER BY q.fecha_calificacion DESC LIMIT 10`,
       [id]
     ),
+    catalogo.serviciosPropios(id, { soloActivos: true }),
   ]);
   const total = t.trabajos + t.cancelaciones;
   res.json({
@@ -231,6 +234,8 @@ router.get('/api/tecnicos/:id/perfil', auth, async (req, res) => {
       portafolio: port.rows.map((p) => ({ ...p, url: signFileUrl(p.id_archivo) })),
       certificaciones: certs.rows,
       resenas: resenas.rows,
+      // Servicios personalizados: el cliente solo puede pedirlos a este técnico.
+      servicios_propios: propios,
     },
   });
 });
@@ -239,33 +244,83 @@ router.get('/api/tecnicos/:id/perfil', auth, async (req, res) => {
 async function listSpecialties(id) {
   const { rows } = await db().query(
     `SELECT e.id_especialidad, e.categoria, COALESCE(c.nombre, e.nombre) AS nombre, e.estado, e.activa,
-            e.precio_base, c.precio_min, c.precio_max, NULLIF(c.tarifa_base, 0) AS precio_sugerido
+            e.precio_base, c.precio_min, c.precio_max, NULLIF(c.tarifa_base, 0) AS precio_sugerido,
+            e.motivo_rechazo, e.fecha_revision, e.id_archivo_comprobante
      FROM especialidades_tecnico e LEFT JOIN categorias_servicio c ON c.codigo = e.categoria
      WHERE e.id_usuario = $1 ORDER BY c.orden NULLS LAST, e.id_especialidad`,
     [id]
   );
-  return rows;
+  return rows.map(({ id_archivo_comprobante, ...e }) => ({
+    ...e,
+    comprobante_url: id_archivo_comprobante ? signFileUrl(id_archivo_comprobante) : null,
+  }));
 }
 
 router.get('/api/tecnico/especialidades', ...techOnly, async (req, res) => {
   res.json({ especialidades: await listSpecialties(req.user.id_usuario) });
 });
 
-router.post('/api/tecnico/especialidades', ...techOnly, async (req, res) => {
+// Observación del asesor: cada especialidad nueva lleva un comprobante (título, certificado o diplomado).
+// Queda EN_REVISION hasta que un administrador la aprueba; mientras tanto no recibe solicitudes de esa área.
+const comprobanteUpload = uploader({ types: DOCUMENT_TYPES, maxFiles: 1, maxSizeMb: 8 }).single('comprobante');
+
+async function guardarComprobante(tx, req) {
+  return saveFile(tx, { owner: req.user.id_usuario, buffer: req.file.buffer, mime: req.file.mimetype, name: req.file.originalname, categoria: 'DOCUMENTO' });
+}
+
+router.post('/api/tecnico/especialidades', ...techOnly, comprobanteUpload, async (req, res) => {
   const codigo = String(req.body?.categoria || '').toUpperCase();
   const cat = (await db().query('SELECT codigo, nombre FROM categorias_servicio WHERE codigo = $1', [codigo])).rows[0];
   if (!cat) return fail(res, 400, 'VALIDATION_ERROR', 'Selecciona una categoría válida.');
-  const { rows } = await db().query(
-    `INSERT INTO especialidades_tecnico (id_usuario, nombre, categoria, estado, activa)
-     VALUES ($1, $2, $3, 'EN_REVISION', true)
-     ON CONFLICT (id_usuario, nombre) DO UPDATE SET activa = true, categoria = EXCLUDED.categoria
-     RETURNING id_especialidad, categoria, nombre, estado, activa`,
-    [req.user.id_usuario, cat.nombre, cat.codigo]
-  );
-  audit(req, 'ESPECIALIDAD_AGREGADA', 'especialidad', rows[0].id_especialidad, { categoria: cat.codigo });
-  res.status(201).json({ especialidad: rows[0] });
+  const actual = (await db().query('SELECT id_especialidad, estado FROM especialidades_tecnico WHERE id_usuario = $1 AND categoria = $2', [req.user.id_usuario, cat.codigo])).rows[0];
+  if (actual?.estado === 'VERIFICADO') {
+    // Ya aprobada: solo se vuelve a activar.
+    const { rows } = await db().query('UPDATE especialidades_tecnico SET activa = true WHERE id_especialidad = $1 RETURNING id_especialidad', [actual.id_especialidad]);
+    return res.status(200).json({ especialidad: rows[0], especialidades: await listSpecialties(req.user.id_usuario), mensaje: 'Especialidad activada.' });
+  }
+  if (!req.file) {
+    return fail(res, 400, 'VALIDATION_ERROR', 'Sube tu comprobante (título, certificado o diplomado) para que revisemos la especialidad.', { field: 'comprobante' });
+  }
+  const esp = await withTransaction(async (tx) => {
+    const idArchivo = await guardarComprobante(tx, req);
+    const { rows } = await tx.query(
+      `INSERT INTO especialidades_tecnico (id_usuario, nombre, categoria, estado, activa, id_archivo_comprobante)
+       VALUES ($1, $2, $3, 'EN_REVISION', true, $4)
+       ON CONFLICT (id_usuario, nombre) DO UPDATE SET activa = true, categoria = EXCLUDED.categoria, estado = 'EN_REVISION',
+         id_archivo_comprobante = EXCLUDED.id_archivo_comprobante, motivo_rechazo = NULL, fecha_revision = NULL, id_admin_revisor = NULL
+       RETURNING id_especialidad, categoria, nombre, estado, activa`,
+      [req.user.id_usuario, cat.nombre, cat.codigo, idArchivo]
+    );
+    return rows[0];
+  });
+  audit(req, 'ESPECIALIDAD_SOLICITADA', 'especialidad', esp.id_especialidad, { categoria: cat.codigo });
+  res.status(201).json({
+    especialidad: esp,
+    especialidades: await listSpecialties(req.user.id_usuario),
+    mensaje: 'Recibimos tu comprobante. Revisaremos la especialidad; te avisamos cuando quede aprobada.',
+  });
 });
 
+// Volver a subir el comprobante (por ejemplo, después de un rechazo).
+router.post('/api/tecnico/especialidades/:id/comprobante', ...techOnly, comprobanteUpload, async (req, res) => {
+  if (!req.file) return fail(res, 400, 'VALIDATION_ERROR', 'Adjunta tu comprobante (foto o PDF).', { field: 'comprobante' });
+  const out = await withTransaction(async (tx) => {
+    const esp = (await tx.query('SELECT id_especialidad, estado FROM especialidades_tecnico WHERE id_especialidad = $1 AND id_usuario = $2 FOR UPDATE', [req.params.id, req.user.id_usuario])).rows[0];
+    if (!esp) return null;
+    const idArchivo = await guardarComprobante(tx, req);
+    await tx.query(
+      `UPDATE especialidades_tecnico SET id_archivo_comprobante = $1, estado = 'EN_REVISION', motivo_rechazo = NULL,
+         fecha_revision = NULL, id_admin_revisor = NULL WHERE id_especialidad = $2`,
+      [idArchivo, esp.id_especialidad]
+    );
+    return esp;
+  });
+  if (!out) return fail(res, 404, 'NOT_FOUND', 'Especialidad no encontrada.');
+  audit(req, 'ESPECIALIDAD_COMPROBANTE', 'especialidad', out.id_especialidad);
+  res.json({ especialidades: await listSpecialties(req.user.id_usuario), mensaje: 'Comprobante recibido. Lo revisaremos pronto.' });
+});
+
+// Pausar o reanudar una especialidad. Reanudar no la aprueba: si está en revisión, sigue sin recibir solicitudes.
 router.patch('/api/tecnico/especialidades/:id/toggle', ...techOnly, async (req, res) => {
   const { rows } = await db().query(
     `UPDATE especialidades_tecnico SET activa = $1 WHERE id_especialidad = $2 AND id_usuario = $3

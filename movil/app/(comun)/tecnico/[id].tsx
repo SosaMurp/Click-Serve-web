@@ -8,7 +8,7 @@ import {
 import { errorMessage, fileUrl } from '@/src/api/client';
 import { chatDirectoApi, solicitudesApi, tecnicoApi } from '@/src/api/endpoints';
 import { useLoader } from '@/src/lib/useLoader';
-import { formatDate, formatRelative } from '@/src/lib/format';
+import { formatDate, formatMoney, formatRelative } from '@/src/lib/format';
 import { hapticSuccess } from '@/src/lib/media';
 import { Gallery } from '@/src/features/orders/Gallery';
 import { useSession } from '@/src/state/session';
@@ -100,9 +100,36 @@ export default function PerfilTecnico() {
           <SectionHeader title="Especialidades" />
           <View style={styles.chips}>
             {t.especialidades.length
-              ? t.especialidades.map((e) => <Pill key={e.codigo} label={e.nombre} tone={['VERIFICADA', 'APROBADA'].includes(e.estado) ? 'brand' : 'neutral'} icon={['VERIFICADA', 'APROBADA'].includes(e.estado) ? 'check' : undefined} />)
+              ? t.especialidades.map((e) => <Pill key={e.codigo} label={e.nombre} tone={['VERIFICADO', 'VERIFICADA', 'APROBADA'].includes(e.estado) ? 'brand' : 'neutral'} icon={['VERIFICADO', 'VERIFICADA', 'APROBADA'].includes(e.estado) ? 'check' : undefined} />)
               : <Text variant="body" tone="muted">Atiende servicios generales.</Text>}
           </View>
+
+          {t.servicios_propios?.length ? (
+            <>
+              <SectionHeader title={`Servicios de ${t.nombre}`} />
+              <Surface padded={false}>
+                {t.servicios_propios.map((sv, i) => (
+                  <View key={sv.id_servicio}>
+                    {i ? <Divider /> : null}
+                    <ListItem
+                      icon="star"
+                      iconTone="accent"
+                      title={sv.nombre}
+                      subtitle={`${sv.categoria_nombre} · ${formatMoney(sv.precio, { entero: true })}${sv.descripcion ? ` · ${sv.descripcion}` : ''}`}
+                      onPress={user?.rol === 'cliente' ? () => router.push({
+                        pathname: '/nueva-solicitud',
+                        params: {
+                          categoria: sv.categoria, tecnico: String(t.id_usuario), tecnico_nombre: t.nombre, automatica: '0',
+                          servicio: String(sv.id_servicio), servicio_nombre: sv.nombre, servicio_precio: sv.precio,
+                        },
+                      }) : undefined}
+                    />
+                  </View>
+                ))}
+              </Surface>
+              {user?.rol === 'cliente' ? <Text variant="caption" tone="muted">Solo {t.nombre} ofrece estos servicios. Toca uno para pedírselo.</Text> : null}
+            </>
+          ) : null}
 
           {t.portafolio.length ? (
             <>

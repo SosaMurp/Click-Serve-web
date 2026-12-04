@@ -1,7 +1,7 @@
 const { getPool } = require('../db/pool');
 
 // Notificación push vía Expo (requiere build nativo con token ExponentPushToken). Nunca bloquea la operación.
-async function sendPush(userId, title, body, data = {}) {
+async function sendPush(userId, title, body, data = {}, { prioridad = 'normal' } = {}) {
   if (process.env.NODE_ENV === 'test' || !userId) return;
   try {
     const { rows } = await getPool().query('SELECT push_token, preferencias FROM usuarios WHERE id_usuario = $1', [userId]);
@@ -12,7 +12,10 @@ async function sendPush(userId, title, body, data = {}) {
     await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: row.push_token, sound: 'default', title, body, data }),
+      body: JSON.stringify({
+        to: row.push_token, sound: 'default', title, body, data,
+        ...(prioridad === 'alta' ? { priority: 'high', channelId: 'sos', ttl: 300 } : {}),
+      }),
       signal: controller.signal,
     }).finally(() => clearTimeout(timer));
   } catch (error) {

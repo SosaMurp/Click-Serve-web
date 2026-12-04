@@ -62,7 +62,12 @@ export default function Chat() {
       avisarSancion(filtrado?.sancion);
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'CHAT_POLICY_REQUIRED') setAceptadas(false);
+      if (e instanceof ApiError && e.code === 'IMAGE_BLOCKED') {
+        // La foto traía un teléfono, correo o red social: no se envió (y cuenta en la escala de sanciones).
+        setAviso(true);
+        dialog.alert('No enviamos la foto', e.message);
+        avisarSancion((e.data as { sancion?: Parameters<typeof avisarSancion>[0] } | undefined)?.sancion);
+      } else if (e instanceof ApiError && e.code === 'CHAT_POLICY_REQUIRED') setAceptadas(false);
       else if (e instanceof ApiError && e.code === 'CHAT_LOCKED') setBloqueado(true);
       else toast.error(errorMessage(e));
       return false;

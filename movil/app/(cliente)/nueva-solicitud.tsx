@@ -4,25 +4,26 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBar, Banner, Button, color, DateField, Icon, radius, Screen, space, Text, TextField, TimeField, Ilustracion, ilustracionDe } from '@/src/design';
 import { ApiError, errorMessage } from '@/src/api/client';
 import { direccionesApi, solicitudesApi } from '@/src/api/endpoints';
-import type { Direccion, LocalFile } from '@/src/api/types';
+import type { Direccion, LocalFile, TecnicoRecomendado } from '@/src/api/types';
 import { useSession } from '@/src/state/session';
+import { useLoader } from '@/src/lib/useLoader';
 import { useCategorias } from '@/src/features/orders/hooks';
 import { ejemploDescripcion } from '@/src/lib/categorias';
 import { Choice } from '@/src/features/orders/Choice';
 import { MapView } from '@/src/features/map/MapView';
+import { TecnicosEnHorario } from '@/src/features/orders/TecnicosEnHorario';
 import { addressFromCoords, currentLocation, hapticSuccess, LZC_CENTER, MediaPermissionError, pickImages } from '@/src/lib/media';
 import { useOperationKey } from '@/src/lib/useOperationKey';
 import { toast } from '@/src/ui/toast';
-import { formatMoney } from '@/src/lib/format';
+import { formatHorario, formatMoney } from '@/src/lib/format';
 
 type Cuando = 'pronto' | 'programar';
-type Modo = 'elegir' | 'automatica';
-type Field = 'categoria' | 'servicio' | 'descripcion' | 'direccion' | 'fecha_preferida' | 'hora_preferida';
+type Field = 'categoria' | 'servicio' | 'descripcion' | 'direccion' | 'fecha_preferida' | 'hora_preferida' | 'hora_fin';
 type Errors = Partial<Record<Field, string>>;
 
 const MAX_FOTOS = 5;
 const STEPS = ['¿Qué necesitas arreglar?', '¿Dónde es el servicio?', '¿Cuándo y quién va?'];
-const FIELD_STEP: Record<Field, number> = { categoria: 0, servicio: 0, descripcion: 0, direccion: 1, fecha_preferida: 2, hora_preferida: 2 };
+const FIELD_STEP: Record<Field, number> = { categoria: 0, servicio: 0, descripcion: 0, direccion: 1, fecha_preferida: 2, hora_preferida: 2, hora_fin: 2 };
 
 function todayIso() {
   const d = new Date();
@@ -37,7 +38,11 @@ function fullAddress(d: Direccion) {
 // "Paso N de 3" y Regresar siempre visible). El mapa queda como opción para ajustar el punto.
 export default function NuevaSolicitud() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ categoria?: string; descripcion?: string; automatica?: string; tecnico?: string; tecnico_nombre?: string }>();
+  const params = useLocalSearchParams<{
+    categoria?: string; descripcion?: string; automatica?: string; tecnico?: string; tecnico_nombre?: string;
+    // Servicio personalizado elegido en el perfil del técnico (solo se le puede pedir a él).
+    servicio?: string; servicio_nombre?: string; servicio_precio?: string;
+  }>();
   // Desde el chat directo: la solicitud se propone a ese técnico en cuanto se crea.
   const tecnicoElegido = params.tecnico ? Number(params.tecnico) : null;
   const { user } = useSession();
@@ -47,7 +52,7 @@ export default function NuevaSolicitud() {
   const [step, setStep] = useState(0);
   const [categoria, setCategoria] = useState<string | null>(params.categoria || null);
   // Servicio del catálogo: define el precio base que el cliente pagará al aceptar el técnico.
-  const [idServicio, setIdServicio] = useState<number | null>(null);
+  const [idServicio, setIdServicio] = useState<number | null>(params.servicio ? Number(params.servicio) : null);
   const [descripcion, setDescripcion] = useState(params.descripcion || '');
   const [fotos, setFotos] = useState<LocalFile[]>([]);
   const [direcciones, setDirecciones] = useState<Direccion[]>([]);
@@ -56,10 +61,17 @@ export default function NuevaSolicitud() {
   const [referencias, setReferencias] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [verMapa, setVerMapa] = useState(false);
-  const [cuando, setCuando] = useState<Cuando>('pronto');
+  // Nivel del cliente: "lo antes posible" solo para clientes con historial; los nuevos indican su horario.
+  const nivel = useLoader(() => solicitudesApi.nivel().then((r) => r.nivel), []);
+  const puedePronto = !!nivel.data?.lo_antes_posible;
+  // La categoría con la que se entró (desde Inicio) se muestra fija; "Cambiar" vuelve a mostrar todas.
+  const [verCategorias, setVerCategorias] = useState(!params.categoria);
+  const [cuando, setCuando] = useState<Cuando>('programar');
   const [fecha, setFecha] = useState<string | null>(null);
   const [hora, setHora] = useState<string | null>(null);
-  const [modo, setModo] = useState<Modo>(params.automatica === '0' ? 'elegir' : 'automatica');
+  const [horaFin, setHoraFin] = useState<string | null>(null);
+  // Técnico elegido en la vista previa del paso 3 (null = el más cercano disponible, búsqueda automática).
+  const [elegido, setElegido] = useState<TecnicoRecomendado | null>(null);
   const [locating, setLocating] = useState(false);
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -74,10 +86,25 @@ export default function NuevaSolicitud() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const dirty = !!(descripcion.trim() || fotos.length || referencias.trim() || (categoria && categoria !== params.categoria));
+  // Solo se pide confirmar al salir si la persona ya escribió algo o agregó fotos.
+  const dirty = !!(descripcion.trim() || fotos.length);
   const catNombre = useMemo(() => categorias.find((c) => c.codigo === categoria)?.nombre, [categorias, categoria]);
-  const servicios = useMemo(() => categorias.find((c) => c.codigo === categoria)?.servicios || [], [categorias, categoria]);
+  // "Otro problema o no sé qué falla" (la visita de diagnóstico) va al final de la lista.
+  const servicios = useMemo(() => {
+    const lista = [...(categorias.find((c) => c.codigo === categoria)?.servicios || [])].sort((a, b) => Number(a.es_diagnostico) - Number(b.es_diagnostico));
+    // El servicio personalizado del técnico no está en el catálogo general: va primero en la lista.
+    if (params.servicio && categoria === params.categoria && params.servicio_precio) {
+      lista.unshift({
+        id_servicio: Number(params.servicio), categoria, nombre: params.servicio_nombre || 'Servicio del técnico', descripcion: `Servicio de ${params.tecnico_nombre || 'tu técnico'}`,
+        precio_min: params.servicio_precio, precio_max: params.servicio_precio, precio_sugerido: params.servicio_precio, es_diagnostico: false, activo: true,
+      });
+    }
+    return lista;
+  }, [categorias, categoria, params.servicio, params.categoria, params.servicio_nombre, params.servicio_precio, params.tecnico_nombre]);
   const servicioElegido = servicios.find((x) => x.id_servicio === idServicio) || null;
+  // Horario listo para buscar técnicos libres: "lo antes posible" o día con rango válido.
+  const programado = cuando === 'programar' || !puedePronto;
+  const horarioListo = !programado || !!(fecha && hora && horaFin && horaFin > hora);
   const clear = (k: Field) => setErrors((e) => ({ ...e, [k]: undefined }));
 
   function applySaved(d: Direccion) {
@@ -129,9 +156,11 @@ export default function NuevaSolicitud() {
       if (descripcion.trim().length < 10) e.descripcion = 'Cuéntanos la falla con al menos 10 letras.';
     }
     if (s === 1 && direccion.trim().length < 5) e.direccion = 'Escribe la dirección donde será el servicio.';
-    if (s === 2 && cuando === 'programar') {
+    if (s === 2 && (cuando === 'programar' || !puedePronto)) {
       if (!fecha) e.fecha_preferida = 'Elige el día.';
-      if (!hora) e.hora_preferida = 'Elige la hora.';
+      if (!hora) e.hora_preferida = 'Elige desde qué hora estás disponible.';
+      if (!horaFin) e.hora_fin = 'Elige hasta qué hora estás disponible.';
+      else if (hora && horaFin <= hora) e.hora_fin = 'Debe ser después de la hora de inicio.';
     }
     return e;
   }
@@ -158,25 +187,28 @@ export default function NuevaSolicitud() {
         descripcion: descripcion.trim(),
         direccion: direccion.trim(),
         referencias: referencias.trim() || undefined,
-        fecha_preferida: cuando === 'programar' ? fecha : null,
-        hora_preferida: cuando === 'programar' ? hora : null,
+        fecha_preferida: programado ? fecha : null,
+        hora_preferida: programado ? hora : null,
+        hora_fin: programado ? horaFin : null,
         latitud: coords?.lat ?? null,
         longitud: coords?.lng ?? null,
       }, fotos, opKey.get());
       opKey.reset();
       hapticSuccess();
       const id = String(solicitud.id_solicitud);
-      if (tecnicoElegido) {
+      const destino = tecnicoElegido || elegido?.id_usuario || null;
+      const destinoNombre = tecnicoElegido ? params.tecnico_nombre : elegido?.nombre;
+      if (destino) {
         try {
-          const r = await solicitudesApi.proponer(id, tecnicoElegido);
+          const r = await solicitudesApi.proponer(id, destino);
           toast.success(r.mensaje);
           router.replace({ pathname: '/orden/[id]', params: { id } });
         } catch (err) {
           // El técnico no está disponible o está lejos: la solicitud ya existe, se elige a otro.
-          toast.warning(`Tu solicitud ${solicitud.folio} quedó registrada, pero ${params.tecnico_nombre || 'ese técnico'} no puede tomarla ahora: ${errorMessage(err)}`);
+          toast.warning(`Tu solicitud ${solicitud.folio} quedó registrada, pero ${destinoNombre || 'ese técnico'} no puede tomarla ahora: ${errorMessage(err)}`);
           router.replace({ pathname: '/elegir-tecnico/[id]', params: { id } });
         }
-      } else if (modo === 'automatica') {
+      } else {
         try {
           await solicitudesApi.automatica(id);
           toast.success(`Tu solicitud ${solicitud.folio} quedó registrada. Estamos buscando al técnico más cercano.`);
@@ -186,9 +218,6 @@ export default function NuevaSolicitud() {
           toast.warning(`Tu solicitud ${solicitud.folio} quedó registrada, pero no pudimos buscar técnico en automático: ${errorMessage(err)}`);
           router.replace({ pathname: '/elegir-tecnico/[id]', params: { id } });
         }
-      } else {
-        toast.success(`Tu solicitud ${solicitud.folio} quedó registrada. Ahora elige a tu técnico.`);
-        router.replace({ pathname: '/elegir-tecnico/[id]', params: { id } });
       }
     } catch (err) {
       if (err instanceof ApiError && err.field && err.field in FIELD_STEP) {
@@ -225,6 +254,14 @@ export default function NuevaSolicitud() {
 
       {step === 0 ? (
         <>
+          {!verCategorias && catNombre ? (
+            <View style={styles.catFija}>
+              <Ilustracion nombre={ilustracionDe(catNombre)} size={44} tono="gris" />
+              <Text variant="title" style={styles.flex}>{catNombre}</Text>
+              <Button title="Cambiar" variant="text" onPress={() => setVerCategorias(true)} />
+            </View>
+          ) : null}
+          {verCategorias ? (
           <View style={styles.cats} accessibilityRole="radiogroup">
             {categorias.map((c) => (
               <Pressable
@@ -232,7 +269,7 @@ export default function NuevaSolicitud() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: categoria === c.codigo }}
                 accessibilityLabel={c.nombre}
-                onPress={() => { if (categoria !== c.codigo) setIdServicio(null); setCategoria(c.codigo); clear('categoria'); }}
+                onPress={() => { if (categoria !== c.codigo) setIdServicio(null); setCategoria(c.codigo); setVerCategorias(false); clear('categoria'); }}
                 style={[styles.cat, categoria === c.codigo && styles.catOn]}
               >
                 <Ilustracion nombre={ilustracionDe(c.nombre)} size={48} tono="gris" />
@@ -240,6 +277,7 @@ export default function NuevaSolicitud() {
               </Pressable>
             ))}
           </View>
+          ) : null}
           {errors.categoria ? <Text variant="body" tone="danger" style={styles.gap}>{errors.categoria}</Text> : null}
           {servicios.length ? (
             <View style={styles.servicios} accessibilityRole="radiogroup">
@@ -252,15 +290,15 @@ export default function NuevaSolicitud() {
                     key={sv.id_servicio}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${sv.nombre}, ${sv.es_diagnostico ? `precio fijo ${sv.precio_sugerido} pesos` : `de ${sv.precio_min} a ${sv.precio_max} pesos`}`}
+                    accessibilityLabel={`${sv.es_diagnostico ? 'Otro problema o no sé qué falla' : sv.nombre}, ${sv.es_diagnostico ? `precio fijo ${sv.precio_sugerido} pesos` : `de ${sv.precio_min} a ${sv.precio_max} pesos`}`}
                     onPress={() => { setIdServicio(sv.id_servicio); clear('servicio'); }}
                     style={[styles.srv, on && styles.srvOn]}
                   >
                     <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
                     <View style={styles.flex}>
-                      <Text variant="subtitle">{sv.nombre}</Text>
+                      <Text variant="subtitle">{sv.es_diagnostico ? 'Otro problema o no sé qué falla' : sv.nombre}</Text>
                       {sv.es_diagnostico
-                        ? <Text variant="bodySm" tone="soft" numberOfLines={2}>¿No sabes qué falla? El técnico revisa y te cotiza.</Text>
+                        ? <Text variant="bodySm" tone="soft" numberOfLines={3}>¿No está en la lista? Descríbelo abajo con tus palabras. El técnico revisa y te cotiza.</Text>
                         : sv.descripcion ? <Text variant="bodySm" tone="soft" numberOfLines={1}>{sv.descripcion}</Text> : null}
                     </View>
                     <View style={styles.srvPrecio}>
@@ -353,23 +391,55 @@ export default function NuevaSolicitud() {
 
       {step === 2 ? (
         <View style={styles.list}>
-          <Text variant="overline" style={styles.label}>¿Cuándo?</Text>
-          <Choice selected={cuando === 'pronto'} icon="zap" title="Lo antes posible" onPress={() => setCuando('pronto')} />
-          <Choice selected={cuando === 'programar'} icon="calendar" title="Elegir día y hora" onPress={() => setCuando('programar')} />
-          {cuando === 'programar' ? (
+          <Text variant="overline" style={styles.label}>¿Cuándo estás disponible?</Text>
+          {puedePronto ? (
+            <>
+              <Choice selected={cuando === 'pronto'} icon="zap" title="Lo antes posible" body={`Beneficio de tu nivel ${nivel.data?.nombre}.`} onPress={() => setCuando('pronto')} />
+              <Choice selected={cuando === 'programar'} icon="calendar" title="Elegir día y horario" onPress={() => setCuando('programar')} />
+            </>
+          ) : (
+            <Text variant="body" tone="soft">Indica el día y el rango de horas en que estarás en el domicilio. El técnico llegará dentro de ese horario.</Text>
+          )}
+          {cuando === 'programar' || !puedePronto ? (
             <View style={styles.other}>
               <DateField label="Día" value={fecha} onChange={(v) => { setFecha(v); clear('fecha_preferida'); }} min={todayIso()} error={errors.fecha_preferida} />
-              <TimeField label="Hora" value={hora} onChange={(v) => { setHora(v); clear('hora_preferida'); }} error={errors.hora_preferida} />
+              <View style={styles.rango}>
+                <View style={styles.flex}>
+                  <TimeField label="Desde" value={hora} onChange={(v) => { setHora(v); clear('hora_preferida'); }} error={errors.hora_preferida} />
+                </View>
+                <View style={styles.flex}>
+                  <TimeField label="Hasta" value={horaFin} onChange={(v) => { setHoraFin(v); clear('hora_fin'); }} error={errors.hora_fin} />
+                </View>
+              </View>
+              {hora && horaFin && horaFin > hora ? (
+                <Text variant="body" tone="soft">Disponible de {formatHorario(hora, horaFin)}; si nadie acepta en ese horario, podrás buscar otra opción.</Text>
+              ) : null}
             </View>
           ) : null}
 
-          <Text variant="overline" style={[styles.label, styles.gapTop]}>¿Quién va?</Text>
-          <Choice selected={modo === 'automatica'} icon="navigation" title="El técnico más cercano" body="Nosotros lo elegimos por ti." onPress={() => setModo('automatica')} />
-          <Choice selected={modo === 'elegir'} icon="users" title="Quiero elegirlo yo" body="Ves su calificación y qué tan cerca está." onPress={() => setModo('elegir')} />
+          {!tecnicoElegido && categoria ? (
+            <>
+              <Text variant="overline" style={[styles.label, styles.gapTop]}>¿Quién va?</Text>
+              {horarioListo ? (
+                <TecnicosEnHorario
+                  categoria={categoria}
+                  idServicio={idServicio}
+                  coords={coords}
+                  fecha={programado ? fecha : null}
+                  hora={programado ? hora : null}
+                  horaFin={programado ? horaFin : null}
+                  elegido={elegido}
+                  onElegir={setElegido}
+                />
+              ) : (
+                <Text variant="body" tone="soft">Elige tu horario para ver qué técnicos están libres cerca de ti.</Text>
+              )}
+            </>
+          ) : null}
 
           <View style={styles.summary} accessibilityRole="summary">
             <Text variant="overline" tone="muted">Tu solicitud</Text>
-            <Text variant="bodyLg"><Text variant="bodyLg" weight="700">{servicioElegido?.nombre || catNombre || 'Servicio'}</Text> en {direccion || 'tu dirección'}</Text>
+            <Text variant="bodyLg"><Text variant="bodyLg" weight="700">{servicioElegido?.es_diagnostico ? `${catNombre}: otro problema` : servicioElegido?.nombre || catNombre || 'Servicio'}</Text> en {direccion || 'tu dirección'}</Text>
           </View>
         </View>
       ) : null}
@@ -402,6 +472,8 @@ const styles = StyleSheet.create({
   center: { alignSelf: 'center' },
   map: { borderRadius: radius.md, overflow: 'hidden', marginBottom: space.sm },
   servicios: { gap: space.sm, marginBottom: space.lg },
+  rango: { flexDirection: 'row', gap: space.sm },
+  catFija: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.xl, backgroundColor: color.surface, marginBottom: space.lg },
   srv: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 2, borderColor: color.surface, backgroundColor: color.surface },
   srvOn: { borderColor: color.accent },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },

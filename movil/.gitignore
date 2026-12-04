@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Llave privada de la cuenta de servicio de Firebase (FCM V1): se sube a EAS, NUNCA al repositorio.
+# google-services.json sí se puede versionar (solo trae identificadores públicos del proyecto).
+*firebase-adminsdk*.json
+service-account*.json

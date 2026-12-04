@@ -15,6 +15,29 @@ router.get('/api/servicios', auth, async (_req, res) => {
   res.json({ servicios: await catalogo.listar() });
 });
 
+// Servicios personalizados del técnico: solo en su perfil y solo se le pueden pedir a él.
+router.get('/api/tecnico/servicios-propios', ...techOnly, async (req, res) => {
+  res.json({ servicios: await catalogo.serviciosPropios(req.user.id_usuario) });
+});
+
+router.post('/api/tecnico/servicios-propios', ...techOnly, async (req, res) => {
+  const srv = await catalogo.guardarPropio(req.user.id_usuario, null, req.body || {});
+  audit(req, 'SERVICIO_PROPIO_CREADO', 'servicio', srv.id_servicio, { precio: srv.precio });
+  res.status(201).json({ servicio: srv, servicios: await catalogo.serviciosPropios(req.user.id_usuario) });
+});
+
+router.patch('/api/tecnico/servicios-propios/:id', ...techOnly, async (req, res) => {
+  const srv = await catalogo.guardarPropio(req.user.id_usuario, Number(req.params.id) || 0, req.body || {});
+  audit(req, 'SERVICIO_PROPIO_EDITADO', 'servicio', srv.id_servicio, { precio: srv.precio });
+  res.json({ servicio: srv, servicios: await catalogo.serviciosPropios(req.user.id_usuario) });
+});
+
+router.delete('/api/tecnico/servicios-propios/:id', ...techOnly, async (req, res) => {
+  await catalogo.borrarPropio(req.user.id_usuario, Number(req.params.id) || 0);
+  audit(req, 'SERVICIO_PROPIO_BORRADO', 'servicio', Number(req.params.id) || 0);
+  res.json({ servicios: await catalogo.serviciosPropios(req.user.id_usuario) });
+});
+
 router.get('/api/tecnico/precios', ...techOnly, async (req, res) => {
   res.json({ servicios: await catalogo.preciosDelTecnico(req.user.id_usuario), dias_entre_cambios: catalogo.DIAS_ENTRE_CAMBIOS });
 });

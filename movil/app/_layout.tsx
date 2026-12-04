@@ -12,6 +12,9 @@ import { RealtimeProvider } from '@/src/state/realtime';
 import { DialogHost } from '@/src/ui/dialog';
 import { ToastHost } from '@/src/ui/toast';
 import { SancionesHost } from '@/src/features/account/SancionesHost';
+import { TelefonoHost } from '@/src/features/account/TelefonoHost';
+import { PushHost } from '@/src/features/notifications/PushHost';
+import { ConexionTecnicoHost } from '@/src/features/orders/ConexionTecnicoHost';
 import { WebCameraHost } from '@/src/features/camera/WebCamera';
 // Registra la tarea de ubicación en segundo plano al arrancar (debe existir antes de que el sistema la despierte).
 import '@/src/features/location/backgroundTrack';
@@ -66,6 +69,9 @@ export default function RootLayout() {
             <DialogHost />
             <ToastHost />
             <SancionesHost />
+            <TelefonoHost />
+            <PushHost />
+            <ConexionTecnicoHost />
             <WebCameraHost />
           </RealtimeProvider>
         </ConnectivityProvider>

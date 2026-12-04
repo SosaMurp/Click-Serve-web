@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, Button, color, Icon, IconName, radius, space, Surface, Text, Ilustracion, ilustracionDe } from '../../design';
 import type { Solicitud } from '../../api/types';
-import { formatDistance, formatMoney, formatRelative, formatShortDate, formatTime12 } from '../../lib/format';
+import { formatDistance, formatMoney, formatRelative, formatShortDate, formatHorario, formatTime12 } from '../../lib/format';
 
 type Props = {
   s: Solicitud;
@@ -50,7 +50,7 @@ export function RequestCard({ s, onAccept, onReject, onOpen, busy, canAccept }: 
           <View style={styles.tiles}>
             <Tile icon="navigation" label="Distancia" value={s.distancia_km != null ? formatDistance(s.distancia_km) : s.zona || '—'} destacado />
             <Tile icon="calendar" label="Fecha" value={s.fecha_preferida ? formatShortDate(s.fecha_preferida) : 'Abierta'} />
-            <Tile icon="clock" label="Hora" value={s.hora_preferida ? formatTime12(s.hora_preferida) : 'Lo antes posible'} />
+            <Tile icon="clock" label="Hora" value={s.hora_preferida ? formatHorario(s.hora_preferida, s.hora_fin) : 'Lo antes posible'} />
           </View>
 
           <View style={styles.desc}>
@@ -69,7 +69,7 @@ export function RequestCard({ s, onAccept, onReject, onOpen, busy, canAccept }: 
               <Icon name="lock" size={18} color={color.ink} />
               <View style={styles.flex}>
                 <Text variant="label" style={styles.precioText}>Tu precio base</Text>
-                <Text variant="caption" tone="soft">El cliente lo paga en custodia al aceptar</Text>
+                <Text variant="caption" tone="soft">El cliente lo paga en custodia cuando aceptas</Text>
               </View>
               <Text variant="title" style={styles.precioText}>{formatMoney(s.mi_precio)}</Text>
             </View>
@@ -83,7 +83,7 @@ export function RequestCard({ s, onAccept, onReject, onOpen, busy, canAccept }: 
       </Pressable>
 
       <View style={styles.actions}>
-        <Button title="Rechazar" variant="outlined" icon="x" size="xl" onPress={onReject} loading={busy === 'd'} disabled={!!busy} style={styles.flex} full />
+        <Button title="No mostrar" variant="outlined" icon="eye-off" size="xl" onPress={onReject} loading={busy === 'd'} disabled={!!busy} style={styles.flex} full />
         <Button title="Aceptar" variant="accent" icon="check" size="xl" onPress={onAccept} loading={busy === 'a'} disabled={!!busy || !canAccept} style={styles.flex2} full />
       </View>
     </Surface>

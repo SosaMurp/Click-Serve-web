@@ -104,6 +104,13 @@ export function formatTime12(hhmm: string | null | undefined): string {
   return `${h12}:${m[2]} ${suffix}`;
 }
 
+// Horario del servicio: "1:00 p. m. – 3:00 p. m." con ventana, o solo la hora de inicio.
+export function formatHorario(inicio: string | null | undefined, fin?: string | null): string {
+  const a = formatTime12(inicio);
+  const b = formatTime12(fin);
+  return a && b ? `${a} – ${b}` : a;
+}
+
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (!value) return '';
   const d = toDate(value);

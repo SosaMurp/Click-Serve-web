@@ -7,17 +7,38 @@ const { audit } = require('../lib/audit');
 const { uploader } = require('../lib/files');
 const realtime = require('../lib/realtime');
 const { fetchWithTimeout } = require('../services/payments');
+const vida = require('../services/vida');
+const { rateLimit } = require('../middleware/rateLimit');
 
 const router = express.Router();
 const db = () => getPool();
 
+const FOTOS_VIDA = [{ name: 'frente', maxCount: 1 }, { name: 'reto1', maxCount: 1 }, { name: 'reto2', maxCount: 1 }];
+const limiterVida = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
+
+// Prueba de vida del registro (sin sesión): el reto firmado dice el orden de los dos retos y vence en
+// 5 minutos. Si pasa, se emite un ticket ligado a la foto de frente que POST /api/register exige como rostro.
+router.post('/api/biometria/reto', limiterVida, (_req, res) => {
+  res.status(201).json(vida.nuevoReto());
+});
+
+router.post('/api/biometria/vida', limiterVida, uploader({ maxFiles: 3 }).fields(FOTOS_VIDA), async (req, res) => {
+  const retos = vida.leerReto(req.body?.reto);
+  const f = vida.fotos(req);
+  await vida.verificar(f, retos);
+  res.json({ vivo: true, ticket_rostro: vida.ticketRostro(f.frente), mensaje: 'Prueba de vida superada.' });
+});
+
+// Verificación con sesión (técnico): también pide la prueba de vida antes de comparar con el registro.
 router.post('/api/biometria/solicitar', auth, async (req, res) => {
+  const { pasos } = vida.nuevoReto();
+  const retos = pasos.slice(1).map((p) => p.id);
   const { rows } = await db().query(
     `INSERT INTO verificaciones_biometricas (id_usuario, desafio, proveedor) VALUES ($1, $2, 'opencv')
-     RETURNING id_verificacion, desafio, proveedor, estado, fecha_expiracion`,
-    [req.user.id_usuario, randomUUID()]
+     RETURNING id_verificacion, proveedor, estado, fecha_expiracion`,
+    [req.user.id_usuario, `${randomUUID()}|${retos.join(',')}`]
   );
-  res.status(201).json({ verificacion: rows[0] });
+  res.status(201).json({ verificacion: rows[0], pasos });
 });
 
 router.get('/api/biometria/:id', auth, async (req, res) => {
@@ -36,20 +57,24 @@ router.get('/api/biometria/:id', auth, async (req, res) => {
 router.post(
   '/api/biometria/:id/compare',
   auth,
-  uploader({ maxFiles: 2 }).fields([{ name: 'live_image', maxCount: 1 }, { name: 'reference_image', maxCount: 1 }]),
+  uploader({ maxFiles: 4 }).fields([{ name: 'live_image', maxCount: 1 }, ...FOTOS_VIDA]),
   async (req, res) => {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return fail(res, 404, 'NOT_FOUND', 'Verificación no encontrada.');
-    const live = req.files?.live_image?.[0];
+    const live = req.files?.frente?.[0] || req.files?.live_image?.[0];
     if (!live) return fail(res, 400, 'VALIDATION_ERROR', 'Toma la foto de tu rostro para compararla.');
 
     const ver = (await db().query(
-      'SELECT id_verificacion, estado, fecha_expiracion FROM verificaciones_biometricas WHERE id_verificacion = $1 AND id_usuario = $2',
+      'SELECT id_verificacion, estado, fecha_expiracion, desafio FROM verificaciones_biometricas WHERE id_verificacion = $1 AND id_usuario = $2',
       [req.params.id, req.user.id_usuario]
     )).rows[0];
     if (!ver) return fail(res, 404, 'NOT_FOUND', 'Verificación no encontrada.');
     if (ver.estado !== 'solicitada' || new Date(ver.fecha_expiracion) < new Date()) {
       return fail(res, 409, 'VERIFICATION_EXPIRED', 'Esta verificación ya no es válida. Inicia una nueva.');
     }
+    // Prueba de vida con los retos de esta verificación antes de comparar con el registro.
+    const retos = String(ver.desafio || '').split('|')[1]?.split(',').filter((r) => vida.RETOS.includes(r));
+    if (!retos || retos.length !== 2) return fail(res, 409, 'VERIFICATION_EXPIRED', 'Esta verificación ya no es válida. Inicia una nueva.');
+    await vida.verificar(vida.fotos(req), retos);
 
     const ref = (await db().query(
       `SELECT a.contenido, a.tipo_mime, a.nombre FROM documentos_usuario d JOIN archivos a ON a.id_archivo = d.id_archivo

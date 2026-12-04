@@ -26,7 +26,7 @@ const TECNICO: Record<EstadoOrden, Info> = {
   PENDIENTE: { label: 'Nueva', tone: 'accent', icon: 'bell', hint: 'Acepta o descarta esta solicitud.' },
   ASIGNADA: { label: 'Asignada', tone: 'brand', icon: 'calendar', hint: 'El precio base está pagado en custodia: ya puedes salir.' },
   EN_CAMINO: { label: 'En camino', tone: 'brand', icon: 'navigation', hint: 'Tu ubicación se comparte con el cliente.' },
-  EN_SITIO: { label: 'En sitio', tone: 'brand', icon: 'map-pin', hint: 'Inicia el trabajo de la cotización pagada.' },
+  EN_SITIO: { label: 'En sitio', tone: 'brand', icon: 'map-pin', hint: 'Ya estás en el domicilio: revisa la falla e inicia el trabajo.' },
   ESPERANDO_APROBACION: { label: 'Esperando pago', tone: 'warning', icon: 'clock', hint: 'Esperando que el cliente pague en custodia.' },
   EN_PROCESO: { label: 'En proceso', tone: 'brand', icon: 'tool', hint: 'Marca tareas y sube evidencia antes de terminar.' },
   POR_CONFIRMAR: { label: 'Por confirmar', tone: 'warning', icon: 'clock', hint: 'El cliente debe confirmar y pagar.' },
@@ -75,12 +75,24 @@ export function clientStatusText(s: { estado: EstadoOrden; tecnico?: { nombre: s
 export const STEPS: { key: string; label: string }[] = [
   { key: 'solicitud', label: 'Solicitud enviada' },
   { key: 'asignada', label: 'Técnico asignado' },
-  { key: 'custodia', label: 'Precio base pagado en custodia' },
+  { key: 'custodia', label: 'Pago del precio base en custodia' },
   { key: 'camino', label: 'En camino' },
   { key: 'sitio', label: 'En tu domicilio' },
   { key: 'trabajo', label: 'Trabajo en proceso' },
   { key: 'confirmar', label: 'Confirmación' },
   { key: 'garantia', label: 'Garantía de 90 días' },
+];
+
+// La misma línea del tiempo contada desde el técnico (mismas 8 etapas, mismo orden que STEPS).
+export const STEPS_TECNICO: { key: string; label: string }[] = [
+  { key: 'solicitud', label: 'Solicitud recibida' },
+  { key: 'asignada', label: 'Aceptaste el servicio' },
+  { key: 'custodia', label: 'El cliente paga el precio base' },
+  { key: 'camino', label: 'Vas en camino' },
+  { key: 'sitio', label: 'Llegaste al domicilio' },
+  { key: 'trabajo', label: 'Haces el trabajo' },
+  { key: 'confirmar', label: 'El cliente confirma' },
+  { key: 'garantia', label: 'Pago en tu billetera' },
 ];
 
 const ORDER: Record<EstadoOrden, number> = {

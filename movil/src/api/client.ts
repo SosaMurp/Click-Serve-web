@@ -43,7 +43,8 @@ export type ApiEvent =
   | { type: 'online' }
   | { type: 'offline' }
   | { type: 'maintenance'; message: string }
-  | { type: 'session-expired'; message: string };
+  | { type: 'session-expired'; message: string }
+  | { type: 'phone-unverified' };
 
 const listeners = new Set<(e: ApiEvent) => void>();
 
@@ -121,6 +122,8 @@ async function request<T>(method: string, path: string, opts: Options = {}): Pro
     const message = payload.error || payload.mensaje || 'Algo salió mal. Intenta de nuevo.';
     // Solo los errores de sesión cierran la sesión; un 401 de negocio (credenciales, 2FA) no.
     if (res.status === 401 && code.startsWith('AUTH_')) emit({ type: 'session-expired', message });
+    // Pedir o aceptar servicios exige el celular verificado: se abre la hoja para verificarlo.
+    if (code === 'PHONE_UNVERIFIED') emit({ type: 'phone-unverified' });
     throw new ApiError(res.status, code, message, payload.field, data);
   }
   return data as T;

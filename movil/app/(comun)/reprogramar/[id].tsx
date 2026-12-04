@@ -5,7 +5,7 @@ import { goBack } from '@/src/lib/nav';
 import { AppBar, Button, Calendar, Chip, Screen, space, Surface, Text, TextField, TimeField } from '@/src/design';
 import { errorMessage } from '@/src/api/client';
 import { solicitudesApi } from '@/src/api/endpoints';
-import { formatDate, formatTime12 } from '@/src/lib/format';
+import { formatDate, formatHorario, formatTime12 } from '@/src/lib/format';
 import { hapticSuccess } from '@/src/lib/media';
 import { useSolicitud } from '@/src/features/orders/hooks';
 import { toast } from '@/src/ui/toast';
@@ -48,7 +48,7 @@ export default function Reprogramar() {
       footer={<Button title={fecha && hora ? `Proponer ${formatDate(fecha)}, ${formatTime12(hora)}` : 'Elige día y hora'} icon="send" onPress={submit} loading={sending} disabled={!fecha || !hora} full size="lg" />}
     >
       {s?.fecha_preferida ? (
-        <Text variant="body" tone="soft">{`Cita actual: ${formatDate(s.fecha_preferida)}${s.hora_preferida ? ` a las ${formatTime12(s.hora_preferida)}` : ''}. Se mantiene hasta que la otra parte acepte el cambio.`}</Text>
+        <Text variant="body" tone="soft">{`Cita actual: ${formatDate(s.fecha_preferida)}${s.hora_preferida ? ` a las ${formatHorario(s.hora_preferida, s.hora_fin)}` : ''}. Se mantiene hasta que la otra parte acepte el cambio.`}</Text>
       ) : <Text variant="body" tone="soft">La otra parte debe aceptar; mientras tanto la cita se mantiene.</Text>}
       <Text variant="title" style={styles.title}>Nuevo día</Text>
       <Surface><Calendar value={fecha} min={todayIso()} onPick={setFecha} /></Surface>

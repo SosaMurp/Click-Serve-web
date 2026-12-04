@@ -112,3 +112,32 @@ test('chat directo: solo 3 mensajes por persona antes de contratar; el cuarto se
   await getPool().query("UPDATE mensajes_directos SET fecha_envio = fecha_envio - INTERVAL '31 days' WHERE id_emisor = $1", [cliente.id]);
   assert.equal((await api(server.url, 'GET', `/api/chat-directo/${id}/mensajes`, { token: cliente.token })).body.restantes, 3);
 });
+
+test('foto del chat: si su texto trae un teléfono no se envía y queda la infracción', async () => {
+  const chatFilter = require('../src/middleware/chatFilter');
+  const sharp = require('sharp');
+  const original = chatFilter.textoDeImagen;
+  const cliente = await as(1);
+  const tecnico = await as(2, { nombre: 'Fotos' });
+  const abierta = await api(server.url, 'POST', '/api/chat-directo', { token: cliente.token, body: { id_tecnico: tecnico.id } });
+  const id = abierta.body.conversacion.id_conversacion;
+  for (const u of [cliente, tecnico]) await api(server.url, 'POST', `/api/chat-directo/${id}/politicas`, { token: u.token });
+  const png = await sharp({ create: { width: 120, height: 120, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  const enviar = (texto) => {
+    chatFilter.textoDeImagen = async () => texto;
+    const form = new FormData();
+    form.append('adjunto', new Blob([png], { type: 'image/png' }), 'foto.png');
+    return api(server.url, 'POST', `/api/chat-directo/${id}/mensajes`, { token: tecnico.token, form });
+  };
+  try {
+    const bloqueada = await enviar('Márcame al 753 123 4567');
+    assert.equal(bloqueada.status, 422);
+    assert.equal(bloqueada.body.code, 'IMAGE_BLOCKED');
+    const { rows } = await getPool().query('SELECT COUNT(*)::int AS n FROM mensajes_directos WHERE id_conversacion = $1', [id]).catch(() => ({ rows: [{ n: 0 }] }));
+    assert.equal(rows[0].n, 0, 'la foto no se guardó');
+    const ok = await enviar('Contacto dañado en la cocina');
+    assert.equal(ok.status, 201);
+  } finally {
+    chatFilter.textoDeImagen = original;
+  }
+});

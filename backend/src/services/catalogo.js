@@ -27,12 +27,14 @@ function shapeServicio(r) {
     es_diagnostico: r.es_diagnostico === true,
     activo: r.activo !== false,
     orden: r.orden,
+    // Servicio personalizado de un técnico (null en el catálogo general).
+    id_tecnico: r.id_tecnico ?? null,
   };
 }
 
 async function listar({ incluirInactivos = false } = {}, q = db()) {
   const { rows } = await q.query(
-    `SELECT * FROM servicios_catalogo srv WHERE ($1::boolean OR srv.activo) ORDER BY srv.categoria, srv.orden, srv.nombre`,
+    `SELECT * FROM servicios_catalogo srv WHERE ($1::boolean OR srv.activo) AND srv.id_tecnico IS NULL ORDER BY srv.categoria, srv.orden, srv.nombre`,
     [incluirInactivos]
   );
   return rows.map(shapeServicio);
@@ -75,7 +77,7 @@ async function preciosDelTecnico(idTecnico, q = db()) {
      FROM servicios_catalogo srv
      JOIN categorias_servicio c ON c.codigo = srv.categoria
      LEFT JOIN precios_tecnico pt ON pt.id_servicio = srv.id_servicio AND pt.id_usuario = $1
-     WHERE srv.activo
+     WHERE srv.activo AND srv.id_tecnico IS NULL
        AND (NOT EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria IS NOT NULL)
             OR srv.categoria IN (SELECT e.categoria FROM especialidades_tecnico e WHERE e.id_usuario = $1))
      ORDER BY c.orden, srv.orden, srv.nombre`,
@@ -150,7 +152,7 @@ async function crear(b, q = db()) {
   const { rows } = await q.query(
     `INSERT INTO servicios_catalogo (categoria, nombre, descripcion, precio_min, precio_max, precio_sugerido, es_diagnostico, activo, orden)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     ON CONFLICT (categoria, nombre) DO NOTHING RETURNING *`,
+     ON CONFLICT (categoria, nombre) WHERE id_tecnico IS NULL DO NOTHING RETURNING *`,
     [v.categoria, v.nombre, v.descripcion, v.precio_min, v.precio_max, v.precio_sugerido, v.es_diagnostico, v.activo, v.orden]
   );
   if (!rows[0]) throw new HttpError(409, 'DUPLICATE', 'Ya existe un servicio con ese nombre en la categoría.', { field: 'nombre' });
@@ -158,7 +160,7 @@ async function crear(b, q = db()) {
 }
 
 async function editar(idServicio, b, q = db()) {
-  const { rows: [actual] } = await q.query('SELECT * FROM servicios_catalogo WHERE id_servicio = $1', [idServicio]);
+  const { rows: [actual] } = await q.query('SELECT * FROM servicios_catalogo WHERE id_servicio = $1 AND id_tecnico IS NULL', [idServicio]);
   if (!actual) throw new HttpError(404, 'NOT_FOUND', 'Servicio no encontrado.');
   const v = leerServicio(b, actual);
   try {
@@ -175,6 +177,85 @@ async function editar(idServicio, b, q = db()) {
   }
 }
 
+// ───────────── Servicios personalizados del técnico (observación del asesor) ─────────────
+// Un técnico crea servicios propios dentro de sus especialidades aprobadas, con su precio (dentro del rango de
+// la categoría). Solo aparecen en su perfil y solo se le pueden pedir a él: no entran al catálogo general,
+// ni a la búsqueda automática, ni a la lista de los demás técnicos.
+async function duenioServicio(idServicio, q = db()) {
+  if (!idServicio) return null;
+  const { rows } = await q.query('SELECT id_tecnico FROM servicios_catalogo WHERE id_servicio = $1', [idServicio]);
+  return rows[0]?.id_tecnico ?? null;
+}
+
+async function serviciosPropios(idTecnico, { soloActivos = false } = {}, q = db()) {
+  const { rows } = await q.query(
+    `SELECT srv.*, c.nombre AS categoria_nombre FROM servicios_catalogo srv JOIN categorias_servicio c ON c.codigo = srv.categoria
+     WHERE srv.id_tecnico = $1 AND (NOT $2::boolean OR (srv.activo AND EXISTS (
+       SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria = srv.categoria AND e.activa AND e.estado = 'VERIFICADO')))
+     ORDER BY c.orden, srv.nombre`,
+    [idTecnico, soloActivos]
+  );
+  return rows.map((r) => ({ ...shapeServicio(r), categoria_nombre: r.categoria_nombre, precio: money(r.precio_sugerido) }));
+}
+
+async function leerPropio(idTecnico, b, actual = {}, q = db()) {
+  const categoria = b.categoria !== undefined ? String(b.categoria).trim().toUpperCase() : actual.categoria;
+  const nombre = b.nombre !== undefined ? String(b.nombre).trim().replace(/\s+/g, ' ').slice(0, 80) : actual.nombre;
+  const descripcion = b.descripcion !== undefined ? (String(b.descripcion).trim().slice(0, 200) || null) : actual.descripcion;
+  const precio = b.precio !== undefined ? Number(String(b.precio).replace(',', '.')) : Number(actual.precio_sugerido);
+  const activo = b.activo !== undefined ? b.activo === true : actual.activo !== false;
+  if (!nombre || nombre.length < 3) throw new HttpError(400, 'VALIDATION_ERROR', 'Escribe el nombre del servicio (mínimo 3 letras).', { field: 'nombre' });
+  const { rows: [cat] } = await q.query(
+    `SELECT c.codigo, c.precio_min, c.precio_max FROM categorias_servicio c
+     WHERE c.codigo = $2 AND EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria = c.codigo AND e.estado = 'VERIFICADO')`,
+    [idTecnico, categoria]
+  );
+  if (!cat) throw new HttpError(400, 'SPECIALTY_REQUIRED', 'Solo puedes crear servicios dentro de tus especialidades aprobadas.', { field: 'categoria' });
+  const min = Number(cat.precio_min) || 1;
+  const max = Number(cat.precio_max) || 100000;
+  if (!Number.isFinite(precio) || Math.abs(Math.round(precio * 100) - precio * 100) > 1e-6 || precio < min || precio > max) {
+    throw new HttpError(400, 'VALIDATION_ERROR', `El precio debe estar entre $${min.toFixed(2)} y $${max.toFixed(2)}.`, { field: 'precio' });
+  }
+  return { categoria: cat.codigo, nombre, descripcion, precio: precio.toFixed(2), activo };
+}
+
+async function guardarPropio(idTecnico, idServicio, b, q = db()) {
+  let actual = {};
+  if (idServicio) {
+    actual = (await q.query('SELECT * FROM servicios_catalogo WHERE id_servicio = $1 AND id_tecnico = $2', [idServicio, idTecnico])).rows[0];
+    if (!actual) throw new HttpError(404, 'NOT_FOUND', 'Servicio no encontrado.');
+  }
+  const v = await leerPropio(idTecnico, b, actual, q);
+  try {
+    // Precio fijo: mínimo, máximo y sugerido iguales al precio del técnico.
+    const { rows } = idServicio
+      ? await q.query(
+        `UPDATE servicios_catalogo SET categoria = $3, nombre = $4, descripcion = $5, precio_min = $6, precio_max = $6, precio_sugerido = $6,
+           activo = $7, fecha_actualizacion = NOW() WHERE id_servicio = $1 AND id_tecnico = $2 RETURNING *`,
+        [idServicio, idTecnico, v.categoria, v.nombre, v.descripcion, v.precio, v.activo]
+      )
+      : await q.query(
+        `INSERT INTO servicios_catalogo (categoria, nombre, descripcion, precio_min, precio_max, precio_sugerido, es_diagnostico, activo, orden, id_tecnico)
+         VALUES ($1, $2, $3, $4, $4, $4, false, $5, 100, $6) RETURNING *`,
+        [v.categoria, v.nombre, v.descripcion, v.precio, v.activo, idTecnico]
+      );
+    return { ...shapeServicio(rows[0]), precio: money(rows[0].precio_sugerido) };
+  } catch (error) {
+    if (error.code === '23505') throw new HttpError(409, 'DUPLICATE', 'Ya tienes un servicio con ese nombre en la categoría.', { field: 'nombre' });
+    throw error;
+  }
+}
+
+async function borrarPropio(idTecnico, idServicio, q = db()) {
+  // Si ya se usó en alguna solicitud, solo se desactiva (las solicitudes guardan la referencia).
+  const usado = (await q.query('SELECT 1 FROM solicitudes_servicio WHERE id_servicio = $1 LIMIT 1', [idServicio])).rowCount > 0;
+  const r = usado
+    ? await q.query('UPDATE servicios_catalogo SET activo = false WHERE id_servicio = $1 AND id_tecnico = $2', [idServicio, idTecnico])
+    : await q.query('DELETE FROM servicios_catalogo WHERE id_servicio = $1 AND id_tecnico = $2', [idServicio, idTecnico]);
+  if (!r.rowCount) throw new HttpError(404, 'NOT_FOUND', 'Servicio no encontrado.');
+}
+
 module.exports = {
   DIAS_ENTRE_CAMBIOS, PRECIO_EFECTIVO, listar, obtener, precioDeServicio, mapaPrecios, preciosDelTecnico, fijarPrecio, crear, editar,
+  duenioServicio, serviciosPropios, guardarPropio, borrarPropio,
 };

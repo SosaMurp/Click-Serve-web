@@ -8,7 +8,7 @@ const { saveFile, uploader, signFileUrl, DOCUMENT_TYPES } = require('../lib/file
 const realtime = require('../lib/realtime');
 const { sendPush } = require('../lib/push');
 const { audit } = require('../lib/audit');
-const { filtroChatSeguro } = require('../middleware/chatFilter');
+const { filtroChatSeguro, filtroImagenChat } = require('../middleware/chatFilter');
 const sanciones = require('../services/sanciones');
 const { VERSION: POLITICAS_VERSION, TIPO: TIPO_CHAT, politicasAceptadas, aceptarPoliticas, exigirPoliticas } = require('../services/chatPoliticas');
 
@@ -150,7 +150,7 @@ router.post('/api/chat-directo/:id/politicas', auth, async (req, res) => {
   res.json({ politicas_aceptadas: true, version: POLITICAS_VERSION });
 });
 
-router.post('/api/chat-directo/:id/mensajes', auth, uploader({ types: DOCUMENT_TYPES, maxFiles: 1, maxSizeMb: 8 }).single('adjunto'), filtroChatSeguro, async (req, res) => {
+router.post('/api/chat-directo/:id/mensajes', auth, uploader({ types: DOCUMENT_TYPES, maxFiles: 1, maxSizeMb: 8 }).single('adjunto'), filtroChatSeguro, filtroImagenChat({ contexto: 'directo' }), async (req, res) => {
   const conv = await conversacionDeParticipante(req.params.id, req.user.id_usuario);
   if (!conv) return fail(res, 403, 'FORBIDDEN', 'No tienes acceso a esta conversación.');
   await exigirPoliticas(req.user.id_usuario, TIPO_CHAT.DIRECTO, conv.id_conversacion);

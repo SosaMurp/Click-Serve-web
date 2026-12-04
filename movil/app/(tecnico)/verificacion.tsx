@@ -6,7 +6,8 @@ import { cuentaApi, tecnicoApi } from '@/src/api/endpoints';
 import type { LocalFile } from '@/src/api/types';
 import { useLoader } from '@/src/lib/useLoader';
 import { formatDate } from '@/src/lib/format';
-import { hapticSuccess, MediaPermissionError, pickDocument, pickImages } from '@/src/lib/media';
+import { hapticSuccess, pickDocument } from '@/src/lib/media';
+import { PruebaVida } from '@/src/features/auth/PruebaVida';
 import { useSession } from '@/src/state/session';
 import { toast } from '@/src/ui/toast';
 
@@ -28,24 +29,15 @@ function estadoPill(estado: string) {
 export default function Verificacion() {
   const { user, refresh } = useSession();
   const docs = useLoader(() => tecnicoApi.documentos().then((r) => r.documentos), []);
-  const [bioBusy, setBioBusy] = useState(false);
+  const [bioId, setBioId] = useState<string | null>(null);
   const [upload, setUpload] = useState<{ tipo: string; numero: string; descripcion: string; archivo: LocalFile | null } | null>(null);
   const [sending, setSending] = useState(false);
 
-  async function biometric() {
-    setBioBusy(true);
-    try {
-      const { verificacion } = await cuentaApi.startBiometric();
-      const [selfie] = await pickImages({ camera: true, front: true, max: 1 });
-      if (!selfie) return;
-      const r = await cuentaApi.compareBiometric(verificacion.id_verificacion, selfie);
-      if (r.match) { hapticSuccess(); toast.success('Tu rostro coincide con tu registro. El equipo de verificación revisará tu INE.'); refresh(); }
-      else toast.warning('No pudimos confirmar que eres tú. Intenta con buena luz y sin lentes.');
-    } catch (e) {
-      toast.error(e instanceof MediaPermissionError ? e.message : errorMessage(e));
-    } finally {
-      setBioBusy(false);
-    }
+  // Prueba de vida y luego comparación con la foto del registro.
+  async function iniciarBio() {
+    const r = await cuentaApi.startBiometric();
+    setBioId(r.verificacion.id_verificacion);
+    return r.pasos;
   }
 
   async function send() {
@@ -89,7 +81,21 @@ export default function Verificacion() {
         />
       </Surface>
       {!bioOk ? (
-        <Button title="Verificar con una selfie" icon="camera" variant="tonal" onPress={biometric} loading={bioBusy} full style={styles.mt} />
+        <View style={styles.mt}>
+          <PruebaVida
+            title="Verifica tu rostro"
+            listo={false}
+            iniciar={iniciarBio}
+            enviar={async (f) => {
+              if (!bioId) throw new Error('Empieza de nuevo la prueba.');
+              const r = await cuentaApi.compareBiometric(bioId, f);
+              if (!r.match) throw new Error('No pudimos confirmar que eres tú. Intenta con buena luz y sin lentes.');
+              hapticSuccess();
+              toast.success('Tu rostro coincide con tu registro. El equipo de verificación revisará tu INE.');
+              refresh();
+            }}
+          />
+        </View>
       ) : null}
 
       <SectionHeader title="Documentos" />

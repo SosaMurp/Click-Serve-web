@@ -10,6 +10,9 @@ const { isDevelopment } = require('../src/lib/env');
 const CUENTAS = [
   { correo: 'cliente.prueba@clickserve.test', password: 'ClienteTest#2026', rol: 'cliente' },
   { correo: 'tecnico.prueba@clickserve.test', password: 'TecnicoTest#2026', rol: 'técnico' },
+  // Más técnicos de demostración (uno por especialidad), misma contraseña que el técnico de prueba.
+  ...['computo', 'electricidad', 'plomeria', 'clima', 'lineablanca', 'cerrajeria', 'pintura', 'mecanica']
+    .map((e) => ({ correo: `tecnico.${e}@clickserve.test`, password: 'TecnicoTest#2026', rol: 'técnico' })),
 ];
 
 async function seedDemo(pool = getPool()) {

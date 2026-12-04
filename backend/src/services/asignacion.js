@@ -14,10 +14,15 @@ const S = require('./solicitudes');
 // Centro de Lázaro Cárdenas cuando la solicitud no trae coordenadas (la distancia es solo orientativa).
 const CENTRO = { latitud: 17.9583, longitud: -102.2 };
 
-const DISTANCIA = haversineSql('u.latitud', 'u.longitud', '$1::numeric', '$2::numeric');
-const ESPECIALIDAD = 'EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = u.id_usuario AND e.categoria = $4 AND e.activa)';
+// Servicios que ocupan al técnico (asignados y en curso).
+const OCUPADO = ['ASIGNADA', 'EN_CAMINO', 'EN_SITIO', 'ESPERANDO_APROBACION', 'EN_PROCESO', 'SUSPENDIDA'].map((e) => `'${e}'`).join(', ');
 
-// $1 lat, $2 lng, $3 id_solicitud, $4 categoría, $5 radio km, $6 excluir a quienes ya se les propuso, $7 límite.
+const DISTANCIA = haversineSql('u.latitud', 'u.longitud', '$1::numeric', '$2::numeric');
+// Solo cuentan las especialidades aprobadas por un administrador con su comprobante (observación del asesor).
+const ESPECIALIDAD = "EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = u.id_usuario AND e.categoria = $4 AND e.activa AND e.estado = 'VERIFICADO')";
+
+// $1 lat, $2 lng, $3 id_solicitud, $4 categoría, $5 radio km, $6 excluir a quienes ya se les propuso, $7 límite,
+// $8 servicio, $9 fecha, $10 hora inicio, $11 hora fin del horario del cliente (null si no hay horario).
 const RANKING_SQL = `
   SELECT u.id_usuario, u.nombre, u.apellido, u.foto_archivo, COALESCE(u.verificado_sep, false) AS verificado_sep, u.bio,
          ROUND(${DISTANCIA}::numeric, 1) AS distancia_km,
@@ -27,7 +32,7 @@ const RANKING_SQL = `
          (SELECT COUNT(*)::int FROM calificaciones_servicio q WHERE q.id_tecnico = u.id_usuario AND q.puntuacion_tecnico IS NOT NULL) AS resenas,
          (SELECT COUNT(*)::int FROM solicitudes_servicio f WHERE f.id_tecnico = u.id_usuario AND f.estado = 'FINALIZADA') AS trabajos,
          (SELECT array_agg(c.nombre ORDER BY c.orden) FROM especialidades_tecnico e JOIN categorias_servicio c ON c.codigo = e.categoria
-           WHERE e.id_usuario = u.id_usuario AND e.activa) AS especialidades,
+           WHERE e.id_usuario = u.id_usuario AND e.activa AND e.estado = 'VERIFICADO') AS especialidades,
          -- Precio base que cobraría este técnico (lo paga el cliente al aceptar): por el servicio del catálogo
          -- que pidió el cliente; sin servicio, por la categoría.
          COALESCE(
@@ -46,9 +51,16 @@ const RANKING_SQL = `
     AND ${DISTANCIA} <= $5::numeric
     AND NOT EXISTS (SELECT 1 FROM solicitudes_descartadas d WHERE d.id_solicitud = $3 AND d.id_tecnico = u.id_usuario)
     AND NOT ($6::boolean AND EXISTS (SELECT 1 FROM intentos_asignacion i WHERE i.id_solicitud = $3 AND i.id_tecnico = u.id_usuario))
-    AND ($4::text IS NULL
-         OR NOT EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = u.id_usuario AND e.categoria IS NOT NULL)
-         OR ${ESPECIALIDAD})
+    -- Sin especialidad aprobada en la categoría no recibe la solicitud.
+    AND ($4::text IS NULL OR ${ESPECIALIDAD})
+    -- Servicio personalizado de un técnico: solo se le puede pedir a él.
+    AND ($8::int IS NULL OR NOT EXISTS (SELECT 1 FROM servicios_catalogo sc WHERE sc.id_servicio = $8::int AND sc.id_tecnico IS NOT NULL AND sc.id_tecnico <> u.id_usuario))
+    -- Observación del asesor: solo técnicos libres en el horario del cliente (sin otro servicio que se encime ese día).
+    AND ($9::date IS NULL OR NOT EXISTS (
+      SELECT 1 FROM solicitudes_servicio o
+       WHERE o.id_tecnico = u.id_usuario AND o.estado IN (${OCUPADO}) AND o.fecha_preferida = $9::date
+         AND o.hora_preferida < $11::time
+         AND COALESCE(o.hora_fin, o.hora_preferida + INTERVAL '2 hours') > $10::time))
   -- Nivel 3 de la escala de sanciones: con baja prioridad va después de todos los demás.
   ORDER BY COALESCE(u.prioridad_baja_hasta > NOW(), false) ASC, ${ESPECIALIDAD} DESC, distancia_km ASC, calificacion DESC NULLS LAST, u.id_usuario
   LIMIT $7`;
@@ -62,12 +74,26 @@ function origen(row) {
 async function rankTecnicos(row, { excluirIntentados = false, limit = 10, db = getPool() } = {}) {
   const { radio_maximo_km: radio } = await getConfig();
   const o = origen(row);
-  const { rows } = await db.query(RANKING_SQL, [o.latitud, o.longitud, row.id_solicitud, row.categoria, Number(radio), excluirIntentados, limit, row.id_servicio ?? null]);
+  const horario = row.fecha_preferida && row.hora_preferida;
+  const { rows } = await db.query(RANKING_SQL, [
+    o.latitud, o.longitud, row.id_solicitud ?? null, row.categoria, Number(radio), excluirIntentados, limit, row.id_servicio ?? null,
+    horario ? row.fecha_preferida : null, horario ? row.hora_preferida : null, horario ? (row.hora_fin || row.hora_preferida) : null,
+  ]);
   return rows;
 }
 
 // El técnico está dentro del radio de la solicitud. Sin coordenadas en la solicitud no se puede medir: se permite.
 // Sin ubicación del técnico, no.
+// ¿El técnico tiene aprobada la especialidad de la solicitud? Sin categoría no hay nada que comprobar.
+async function tieneEspecialidad(idTecnico, categoria, db = getPool()) {
+  if (!categoria) return true;
+  const { rowCount } = await db.query(
+    "SELECT 1 FROM especialidades_tecnico WHERE id_usuario = $1 AND categoria = $2 AND activa AND estado = 'VERIFICADO'",
+    [idTecnico, categoria]
+  );
+  return rowCount > 0;
+}
+
 async function dentroDeRadio(idTecnico, row, db = getPool()) {
   if (row.latitud == null || row.longitud == null) return true;
   const { radio_maximo_km: radio } = await getConfig();
@@ -127,7 +153,7 @@ async function proponerSiguiente(idSolicitud, { inicial = false } = {}) {
   if (out.siguiente) {
     const t = out.siguiente;
     realtime.emitToUser(t.id_usuario, 'solicitud.propuesta', { id_solicitud: id });
-    sendPush(t.id_usuario, 'Tienes un trabajo cerca', `${out.row.categoria_nombre || 'Servicio'} a ${t.distancia_km} km: revisa la solicitud ${out.row.folio}.`, { id_solicitud: id });
+    sendPush(t.id_usuario, 'Tienes un trabajo cerca', `${out.row.categoria_nombre || 'Servicio'} a ${t.distancia_km} km: revisa la solicitud ${out.row.folio}.`, { id_solicitud: id, tipo: 'nueva' });
     realtime.emitToUser(out.row.id_usuario, 'solicitud.actualizada', {
       id_solicitud: id, estado: 'PENDIENTE',
       aviso: `Le propusimos tu solicitud a ${t.nombre}, el técnico disponible más cercano (a ${t.distancia_km} km). Tiene ${out.minutos} minutos para aceptar.`,
@@ -159,4 +185,4 @@ async function barrerAsignaciones() {
   return rows.length;
 }
 
-module.exports = { rankTecnicos, dentroDeRadio, notificarCercanos, proponerSiguiente, barrerAsignaciones };
+module.exports = { rankTecnicos, dentroDeRadio, notificarCercanos, proponerSiguiente, barrerAsignaciones, tieneEspecialidad };

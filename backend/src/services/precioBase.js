@@ -123,7 +123,8 @@ function tecnicoRetrasado(row, now = new Date()) {
   if (row.estado !== 'EN_CAMINO' || !row.fecha_preferida || !row.hora_preferida) return false;
   const { nowMx } = require('../lib/dates');
   const ahora = nowMx(now);
-  return minutosMx(ahora.fecha, ahora.hora) > minutosMx(row.fecha_preferida, row.hora_preferida) + TOLERANCIA_RETRASO_MIN;
+  // Con ventana de horario, el retraso cuenta desde el final de la ventana que eligió el cliente.
+  return minutosMx(ahora.fecha, ahora.hora) > minutosMx(row.fecha_preferida, row.hora_fin || row.hora_preferida) + TOLERANCIA_RETRASO_MIN;
 }
 
 function cargoCancelacion(row, now = new Date()) {

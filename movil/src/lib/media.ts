@@ -25,12 +25,13 @@ export const compressImage = (uri: string, width?: number) => compress({ uri, wi
 
 export class MediaPermissionError extends Error {}
 
-export async function pickImages(opts: { camera?: boolean; front?: boolean; multiple?: boolean; max?: number } = {}): Promise<LocalFile[]> {
+// soloCamara: la prueba de vida no acepta fotos de la galería.
+export async function pickImages(opts: { camera?: boolean; front?: boolean; multiple?: boolean; max?: number; soloCamara?: boolean } = {}): Promise<LocalFile[]> {
   let result: ImagePicker.ImagePickerResult;
   // En la web el selector de Expo solo abre archivos: "Tomar foto" usa la cámara en vivo del navegador.
   if (opts.camera && Platform.OS === 'web') {
     const foto = await openWebCamera(!!opts.front);
-    if (foto === null) return [];
+    if (foto === null || (foto === 'galeria' && opts.soloCamara)) return [];
     if (foto !== 'galeria') return [await compress({ uri: foto.uri, width: 0, height: 0 } as ImagePicker.ImagePickerAsset)];
   }
   if (opts.camera && Platform.OS !== 'web') {

@@ -72,7 +72,7 @@ export default function Incidencia() {
           helper="Mínimo 10 caracteres."
         />
       </View>
-      <Text variant="caption" tone="muted">Si estás en peligro usa el botón SOS de la orden o llama al 911.</Text>
+      <Text variant="caption" tone="muted">Si estás en peligro, usa el botón SOS de la orden o llama al 911.</Text>
     </Screen>
   );
 }

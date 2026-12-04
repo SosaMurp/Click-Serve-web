@@ -57,6 +57,8 @@ function createApp() {
   app.get('/', (_req, res) => res.send('Servidor Backend de Click & Serve funcionando 🚀'));
   app.get('/api/salud', (_req, res) => res.json({ ok: true, hora: new Date().toISOString() }));
   app.use(maintenance);
+  // RNF-06: una IP con demasiados intentos fallidos queda bloqueada 30 min.
+  app.use(require('./middleware/ipBlock').ipBlock);
 
   app.use(require('./routes/archivos'));
   app.use(require('./routes/auth'));

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { resetDb, startServer, api, getPool, closePool } = require('./helpers');
 const fx = require('./fixtures/ine');
 const { closeOcr } = require('../src/services/ineVerifier');
+const { signTicket, sha256 } = require('../src/lib/ine/ticket');
 
 let server;
 test.before(async () => { await resetDb(); server = await startServer(); });
@@ -121,6 +122,8 @@ async function registro(tickets, fotos) {
   form.append('ine_frente', jpeg(fotos.frente), 'frente.jpg');
   form.append('ine_reverso', jpeg(fotos.reverso), 'reverso.jpg');
   form.append('rostro', jpeg(fotos.frente), 'rostro.jpg');
+  // Prueba de vida superada para esa foto del rostro (la prueba de vida se cubre en biometria.test.js).
+  form.append('ticket_rostro', signTicket({ tipo: 'rostro', hash: sha256(fotos.frente), vida: true }));
   return { res: await api(server.url, 'POST', '/api/register', { form }), email: data.email };
 }
 

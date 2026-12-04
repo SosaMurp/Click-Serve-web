@@ -104,3 +104,44 @@ test('el administrador maneja el catálogo; si baja un rango, el precio del téc
   const cat = await api(server.url, 'GET', '/api/categorias', { token: c.token });
   assert.ok(!cat.body.categorias.find((x) => x.codigo === 'PLOMERIA').servicios.some((s) => s.nombre === 'Instalar tinaco'), 'el servicio desactivado no se ofrece');
 });
+
+test('servicio personalizado: solo en el perfil de su técnico y solo él lo puede atender', async () => {
+  const cerca = { latitud: 17.96, longitud: -102.2, disponible: true };
+  const t = await como(2, cerca);
+  const otro = await como(2, cerca);
+  const sinEsp = await como(2, { ...cerca, especialidades: false });
+  const body = { categoria: 'PLOMERIA', nombre: 'Cambio de tinaco con base', precio: '700' };
+
+  assert.equal((await api(server.url, 'POST', '/api/tecnico/servicios-propios', { token: sinEsp.token, body })).body.code, 'SPECIALTY_REQUIRED');
+  assert.equal((await api(server.url, 'POST', '/api/tecnico/servicios-propios', { token: t.token, body: { ...body, precio: '1' } })).status, 400);
+  const creado = await api(server.url, 'POST', '/api/tecnico/servicios-propios', { token: t.token, body });
+  assert.equal(creado.status, 201);
+  const id = creado.body.servicio.id_servicio;
+  // Otro técnico puede usar el mismo nombre en sus servicios propios.
+  assert.equal((await api(server.url, 'POST', '/api/tecnico/servicios-propios', { token: otro.token, body })).status, 201);
+
+  // No entra al catálogo general; sí aparece en el perfil del técnico.
+  const c = await como(1);
+  const cat = await api(server.url, 'GET', '/api/categorias', { token: c.token });
+  assert.ok(!cat.body.categorias.find((x) => x.codigo === 'PLOMERIA').servicios.some((s) => s.id_servicio === id));
+  const perfil = await api(server.url, 'GET', `/api/tecnicos/${t.id}/perfil`, { token: c.token });
+  assert.deepEqual(perfil.body.tecnico.servicios_propios.map((s) => [s.nombre, s.precio]), [['Cambio de tinaco con base', '700.00']]);
+
+  // La solicitud solo le llega a él; otro técnico no la ve, no se le puede proponer ni la puede aceptar.
+  const s = await solicitud(c.token, { id_servicio: id });
+  assert.equal(s.status, 201);
+  const sid = s.body.solicitud.id_solicitud;
+  const nuevasOtro = await api(server.url, 'GET', '/api/solicitudes/tecnico?vista=nuevas', { token: otro.token });
+  assert.ok(!nuevasOtro.body.solicitudes.some((x) => x.id_solicitud === sid));
+  assert.equal((await api(server.url, 'POST', `/api/solicitudes/${sid}/aceptar`, { token: otro.token })).status, 409);
+  const prop = await api(server.url, 'POST', `/api/solicitudes/${sid}/proponer-tecnico`, { token: c.token, body: { id_tecnico: otro.id } });
+  assert.equal(prop.status, 409);
+  const acepta = await api(server.url, 'POST', `/api/solicitudes/${sid}/aceptar`, { token: t.token });
+  assert.equal(acepta.status, 200);
+  assert.equal(acepta.body.solicitud.precio_base, '700.00');
+
+  // Ya usado: al borrarlo solo se desactiva y deja de mostrarse en el perfil.
+  assert.equal((await api(server.url, 'DELETE', `/api/tecnico/servicios-propios/${id}`, { token: t.token })).status, 200);
+  const perfil2 = await api(server.url, 'GET', `/api/tecnicos/${t.id}/perfil`, { token: c.token });
+  assert.equal(perfil2.body.tecnico.servicios_propios.length, 0);
+});

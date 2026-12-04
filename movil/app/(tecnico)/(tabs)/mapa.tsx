@@ -10,6 +10,9 @@ import { MapView } from '@/src/features/map/MapView';
 import { useTrabajos } from '@/src/features/tech/hooks';
 
 // RF-105/106: mapa claro con las solicitudes cercanas (posición aproximada) y carrusel de tarjetas.
+// Observación del asesor: las solicitudes en la misma zona van en un solo pin con el número de servicios;
+// al tocarlo, el carrusel muestra solo esas. Si otro técnico acepta una, se quita al momento.
+const zonaDe = (s: Solicitud) => `${Number(s.latitud_aprox).toFixed(2)},${Number(s.longitud_aprox).toFixed(2)}`;
 export default function Mapa() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -19,7 +22,13 @@ export default function Mapa() {
   const [selected, setSelected] = useState<number | null>(null);
   const [focusTo, setFocusTo] = useState<{ lat: number; lng: number } | null>(null);
   const carousel = useRef<ScrollView>(null);
-  const items = (lista.data?.solicitudes || []).filter((s) => s.latitud_aprox != null && s.longitud_aprox != null);
+  const [zona, setZona] = useState<string | null>(null);
+  const todas = (lista.data?.solicitudes || []).filter((s) => s.latitud_aprox != null && s.longitud_aprox != null);
+  const grupos = new Map<string, Solicitud[]>();
+  for (const s of todas) grupos.set(zonaDe(s), [...(grupos.get(zonaDe(s)) || []), s]);
+  // Si la zona elegida se quedó sin solicitudes (otro técnico las tomó), se vuelve a mostrar todo.
+  const zonaActiva = zona && grupos.has(zona) ? zona : null;
+  const items = zonaActiva ? grupos.get(zonaActiva)! : todas;
   const cardW = Math.min(width, 640) - space.lg * 2 - 40;
 
   useEffect(() => {
@@ -39,23 +48,27 @@ export default function Mapa() {
           center={me || { lat: LZC_CENTER.latitude, lng: LZC_CENTER.longitude }}
           zoom={13}
           style={styles.map}
-          fit={items.length > 0}
+          fit={todas.length > 0}
           recenterTo={me}
           focusTo={focusTo}
           controlsBottom={items.length || !disponible ? 230 : 120}
           markers={[
             ...(me ? [{ id: 'yo', lat: me.lat, lng: me.lng, kind: 'yo' as const }] : []),
-            ...items.map((s) => ({
-              id: String(s.id_solicitud),
-              lat: Number(s.latitud_aprox),
-              lng: Number(s.longitud_aprox),
-              kind: (selected === s.id_solicitud || s.propuesta_a_mi ? 'propuesta' : 'solicitud') as 'propuesta' | 'solicitud',
-              label: s.categoria_nombre,
+            ...[...grupos].map(([key, g]) => ({
+              id: key,
+              lat: Number(g[0].latitud_aprox),
+              lng: Number(g[0].longitud_aprox),
+              kind: (zonaActiva === key || g.some((s) => selected === s.id_solicitud || s.propuesta_a_mi) ? 'propuesta' : 'solicitud') as 'propuesta' | 'solicitud',
+              label: g.length > 1 ? `${g.length} servicios` : g[0].categoria_nombre,
             })),
           ]}
-          onMarkerPress={(mid) => {
-            const i = items.findIndex((s) => String(s.id_solicitud) === mid);
-            if (i >= 0) focus(items[i], i);
+          onMarkerPress={(key) => {
+            const g = grupos.get(key);
+            if (!g) return;
+            setZona(g.length > 1 ? key : null);
+            const enCarrusel = g.length > 1 ? g : todas;
+            const i = enCarrusel.findIndex((s) => s.id_solicitud === g[0].id_solicitud);
+            focus(g[0], Math.max(i, 0));
           }}
         />
 
@@ -68,6 +81,13 @@ export default function Mapa() {
             </Surface>
           ) : null}
 
+          {zonaActiva ? (
+            <Surface card style={styles.zona}>
+              <Icon name="map-pin" size={18} color={color.brandInk} />
+              <Text variant="subtitle" style={styles.flex}>{items.length} servicios en esta zona</Text>
+              <Button title="Ver todas" variant="text" onPress={() => { setZona(null); carousel.current?.scrollTo({ x: 0, animated: false }); }} />
+            </Surface>
+          ) : null}
           {items.length ? (
             <ScrollView
               ref={carousel}
@@ -130,4 +150,5 @@ const styles = StyleSheet.create({
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   see: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   empty: { marginHorizontal: space.lg, gap: 4 },
+  zona: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.lg, paddingVertical: space.xs },
 });

@@ -16,7 +16,7 @@ export type Metrica = { value: string | number; label: string };
 
 // Perfil compartido por cliente y técnico con el mismo diseño: un solo bloque azul con la foto, el nombre,
 // el estado de la cuenta y las cifras (opcionales); debajo, la lista de ajustes. Cada rol cambia sus secciones.
-export function ProfileScreen({ metrics, sections }: { metrics?: Metrica[]; sections: { title: string; items: Item[] }[] }) {
+export function ProfileScreen({ metrics, sections, extra }: { metrics?: Metrica[]; sections: { title: string; items: Item[] }[]; extra?: React.ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, signOut } = useSession();
@@ -81,6 +81,7 @@ export function ProfileScreen({ metrics, sections }: { metrics?: Metrica[]; sect
       </View>
 
       <View style={styles.body}>
+      {extra}
       {[...sections, ...common].map((sec) => (
         <View key={sec.title}>
           <SectionHeader title={sec.title} />

@@ -14,7 +14,7 @@ const MENSAJES = {
   1: 'Por tu seguridad y la garantía del servicio, no compartas datos de contacto ni acuerdes pagos por fuera.',
   2: 'Tu cuenta ha sido suspendida temporalmente por 24 horas debido a incumplimiento en las políticas de contratación dentro de la app.',
   3: 'Suspensión de 7 días por reincidencia en evasión de plataforma.',
-  4: 'Tu cuenta ha sido desactivada permanentemente por infringir los Términos de Servicio de Click&Serve.',
+  4: 'Tu cuenta ha sido desactivada permanentemente por infringir los Términos de Servicio de Click & Serve.',
 };
 
 const TITULOS = { 1: 'Aviso de seguridad', 2: 'Cuenta suspendida 24 horas', 3: 'Cuenta suspendida 7 días', 4: 'Cuenta desactivada' };

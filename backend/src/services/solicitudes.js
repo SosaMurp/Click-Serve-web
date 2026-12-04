@@ -7,6 +7,7 @@ const realtime = require('../lib/realtime');
 const { sendPush } = require('../lib/push');
 
 const ACTIVE_STATES = ['ASIGNADA', 'EN_CAMINO', 'EN_SITIO', 'ESPERANDO_APROBACION', 'EN_PROCESO', 'POR_CONFIRMAR', 'SUSPENDIDA'];
+const DIRECCION_VISIBLE_TECNICO = ['ASIGNADA', 'EN_CAMINO'];
 const CLOSED_STATES = ['FINALIZADA', 'CANCELADA'];
 
 // Códigos de la app anterior → catálogo categorias_servicio.
@@ -67,7 +68,7 @@ function parseMoney(value) {
 const BASE_SELECT = `
   SELECT s.id_solicitud, s.folio, s.id_usuario, s.id_tecnico, s.id_tecnico_propuesto, s.propuesto_hasta, s.modo_asignacion,
          s.categoria, cat.nombre AS categoria_nombre, s.id_servicio, srv.nombre AS servicio_nombre, s.descripcion, s.direccion, s.referencias,
-         to_char(s.fecha_preferida, 'YYYY-MM-DD') AS fecha_preferida, to_char(s.hora_preferida, 'HH24:MI') AS hora_preferida,
+         to_char(s.fecha_preferida, 'YYYY-MM-DD') AS fecha_preferida, to_char(s.hora_preferida, 'HH24:MI') AS hora_preferida, to_char(s.hora_fin, 'HH24:MI') AS hora_fin,
          s.estado, s.estado_previo, COALESCE(s.estado_pago, 'PENDIENTE') AS estado_pago, s.fecha_creacion,
          s.fecha_asignacion, s.fecha_llegada, s.fecha_finalizacion, to_char(s.garantia_hasta, 'YYYY-MM-DD') AS garantia_hasta,
          s.monto_total, s.monto_cotizacion, s.precio_base, s.cargo_cancelacion, s.detalles_cotizacion, s.cancelado_por, s.motivo_cancelacion,
@@ -117,6 +118,7 @@ function shape(row, viewer, extra = {}) {
     descripcion: row.descripcion,
     fecha_preferida: row.fecha_preferida,
     hora_preferida: row.hora_preferida,
+    hora_fin: row.hora_fin ?? null,
     estado: row.estado,
     estado_previo: row.estado_previo,
     estado_pago: row.estado_pago,
@@ -153,7 +155,11 @@ function shape(row, viewer, extra = {}) {
     out.cargo_cancelacion = row.cargo_cancelacion ?? null;
   }
 
-  if (isClient || (isAssigned && liberada)) {
+  // El técnico ve la dirección exacta solo mientras la necesita para llegar (pagado y asignado, o en camino).
+  // Al llegar, durante el trabajo y en su historial ya no se muestra: solo la zona aproximada.
+  const enRuta = DIRECCION_VISIBLE_TECNICO.includes(row.estado);
+  if (isAssigned && !isClient) out.direccion_visible = liberada && enRuta;
+  if (isClient || (isAssigned && liberada && enRuta)) {
     out.direccion = row.direccion;
     out.referencias = row.referencias;
     out.latitud = row.latitud == null ? null : Number(row.latitud);
@@ -306,8 +312,9 @@ const TECH_WHERE = {
     AND (s.id_tecnico_propuesto IS NULL OR s.id_tecnico_propuesto = $1 OR s.propuesto_hasta < NOW())
     AND ${EN_RADIO_DEL_TECNICO}
     AND (s.categoria IS NULL
-         OR NOT EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria IS NOT NULL)
-         OR EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria = s.categoria AND e.activa))`,
+         OR EXISTS (SELECT 1 FROM especialidades_tecnico e WHERE e.id_usuario = $1 AND e.categoria = s.categoria
+                    AND e.activa AND e.estado = 'VERIFICADO'))
+    AND NOT EXISTS (SELECT 1 FROM servicios_catalogo sc WHERE sc.id_servicio = s.id_servicio AND sc.id_tecnico IS NOT NULL AND sc.id_tecnico <> $1)`,
   en_curso: `s.id_tecnico = $1 AND s.estado = ANY('{${ACTIVE_STATES.join(',')}}')`,
   historial: `s.id_tecnico = $1 AND s.estado IN ('FINALIZADA', 'CANCELADA')`,
 };

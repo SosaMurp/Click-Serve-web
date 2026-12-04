@@ -198,7 +198,7 @@ Algunos dependen de infraestructura que no existe en un entorno local (TLS 1.3, 
 | RNF-03 PII en tránsito | Parcial | Dirección exacta y teléfono solo para el técnico asignado, validado en el servidor (prueba incluida). TLS 1.3 se configura en el servidor de producción |
 | RNF-04 MFA TOTP | Cumple | RFC 6238 en el servidor, ±30 s, reto de 3 min destruido tras 3 intentos (`src/lib/totp.js`). La sesión de la app se cierra tras 3 min sin actividad: el servidor la marca `inactiva` (`middleware/auth.js`, `sesiones_activas.ultima_actividad`, migración 018) y la app cierra a tiempo con toques y escritura (`src/state/inactividad.tsx`); no corta al técnico en camino ni al cliente que espera respuesta. Pruebas en `seguridad-rnf.test.js` |
 | RNF-05 TLS 1.3, AES-256, Argon2id | Parcial | Contraseñas con Argon2id (19 MiB, 2 iteraciones) en `src/lib/passwords.js`; las bcrypt anteriores se re-guardan solas al iniciar sesión (pruebas incluidas). TLS 1.3 y el cifrado en tránsito dependen del despliegue |
-| RNF-06 WAF y saneamiento | Parcial | Límite de intentos por IP en memoria, `sanitizeText`, SQL parametrizado; sin WAF ni bloqueo automático de IP |
+| RNF-06 WAF y saneamiento | Parcial | Bloqueo automático de IP: 20 inicios de sesión fallidos o bloqueos por intentos en 15 min bloquean la IP 30 min para toda la API (`middleware/ipBlock.js`, auditado, prueba incluida); límite de intentos por IP y correo, `sanitizeText`, SQL parametrizado. El WAF depende del hosting |
 | RNF-07 Kill switch | Parcial | La revocación por usuario es inmediata (sesión validada en la base en cada petición); para todos, rotar `JWT_SECRET`. Sin Redis |
 | RNF-08 bcrypt y protección de documentos | Parcial | bcrypt y URLs firmadas; el AES-256 en tránsito depende del TLS del despliegue |
 | RNF-09 CLABE enmascarada y nada financiero local | Cumple | `GET /api/billetera` enmascara en el servidor; `wipeLocalData` al salir |
@@ -208,8 +208,8 @@ Algunos dependen de infraestructura que no existe en un entorno local (TLS 1.3, 
 | RNF-13 Lazy loading y compresión | Cumple | `compression()` en el servidor; imágenes comprimidas antes de subir (`src/lib/media.ts`) |
 | RNF-14 Réplicas y Redis para el dashboard | No cumple | Es del panel de administrador y de infraestructura |
 | RNF-15 Reportes por chunks | No cumple | Es del panel de administrador |
-| RNF-16 Full-duplex con prioridad SOS | Parcial | WebSocket y push inmediato del SOS; sin cola con prioridad |
-| RNF-17 Asignación en menos de 2 s, cierre de socket | Parcial | Eventos por WebSocket; un socket caído se detecta con el ping de 25 s, no de inmediato |
+| RNF-16 Full-duplex con prioridad SOS | Cumple | WebSocket con cola con prioridad: los eventos de prioridad alta (SOS, técnico sin conexión) salen al instante por delante de los normales (`lib/realtime.js`). El SOS avisa a los administradores conectados (`sos.alerta`) y por push de prioridad alta en el canal `sos` de Android (pruebas incluidas) |
+| RNF-17 Asignación en menos de 2 s, cierre de socket | Cumple | Eventos por WebSocket; ping cada 2 s y cierre del socket que no contesta: una conexión caída se detecta en 4 s como máximo (antes 50 s). Si el técnico de un servicio en curso no vuelve en 3 s, el cliente recibe el aviso, y otro cuando se reconecta (prueba incluida) |
 | RNF-18 Autoverificación del 2FA | Cumple | `src/design/OtpField.tsx` (salto de foco), `CodeScreen.tsx` (verifica al completar) |
 | RNF-19 Servidor caído | Parcial | Banner y bloqueo de acciones (`src/state/connectivity.tsx`); el uptime de 99.9 % depende del hosting |
 | RNF-20 Atomicidad ACID | Cumple | `withTransaction` (BEGIN/COMMIT/ROLLBACK) en pagos y cancelaciones |
@@ -226,7 +226,7 @@ Algunos dependen de infraestructura que no existe en un entorno local (TLS 1.3, 
 | RNF-31 Color por estado y SOS arriba | Cumple | `src/lib/estado.ts`, `StatusPlate.tsx`; SOS con `zIndex: 100` |
 | RNF-32 Pago y SOS sin doble ejecución | Cumple | Idempotencia y reserva del cobro; pruebas "un solo cobro" y "una sola alerta" |
 | RNF-33 Idempotencia UUID v4 de 24 h | Cumple | `src/lib/idempotency.js`, `src/lib/useOperationKey.ts` |
-| RNF-34 Heartbeat | Parcial | Latido HTTP cada 20 s y ventana de 90 s; no es MQTT/WSS ni detecta en menos de 5 s |
+| RNF-34 Heartbeat | Cumple | Presencia por WebSocket (WSS en producción) con ping cada 2 s: la desconexión se detecta en menos de 5 s; además el latido HTTP de disponibilidad cada 20 s (prueba incluida) |
 | RNF-35 Idempotencia de red | Cumple | Igual que RNF-33 |
 | RNF-36 Timeout de 5 s en APIs externas | Cumple | SEP, biometría y Conekta con 5 s; responden "no disponible" sin guardar nada para después |
 | RNF-37 Sin flotantes en el cliente | Cumple | Totales en SQL `NUMERIC(19,4)` con suma cero; la app solo formatea (la vista previa usa centavos enteros) |

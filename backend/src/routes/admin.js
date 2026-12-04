@@ -79,6 +79,58 @@ router.get('/api/admin/usuarios/:id/expediente', ...adminOnly, async (req, res) 
   res.json({ expediente: { ...datos, foto_url: signFileUrl(foto_archivo), documentos, especialidades } });
 });
 
+// ───────── Especialidades con comprobante (observación del asesor) ─────────
+// El administrador revisa el título, certificado o diplomado de cada especialidad antes de que el técnico
+// reciba solicitudes de esa área.
+router.get('/api/admin/especialidades', ...adminOnly, async (req, res) => {
+  const estado = String(req.query.estado || 'EN_REVISION').toUpperCase();
+  if (!['EN_REVISION', 'VERIFICADO', 'RECHAZADA'].includes(estado)) return fail(res, 400, 'VALIDATION_ERROR', 'Estado no válido.');
+  const { rows } = await db().query(
+    `SELECT e.id_especialidad, e.categoria, COALESCE(c.nombre, e.nombre) AS nombre, e.estado, e.activa, e.fecha_creacion,
+            e.fecha_revision, e.motivo_rechazo, e.id_archivo_comprobante,
+            u.id_usuario, u.nombre AS tecnico_nombre, u.apellido AS tecnico_apellido, u.correo AS tecnico_correo
+     FROM especialidades_tecnico e
+     JOIN usuarios u ON u.id_usuario = e.id_usuario
+     LEFT JOIN categorias_servicio c ON c.codigo = e.categoria
+     WHERE e.estado = $1 AND u.anonimizado = false
+     ORDER BY e.fecha_creacion ASC LIMIT 200`,
+    [estado]
+  );
+  res.json({
+    especialidades: rows.map(({ id_archivo_comprobante, ...e }) => ({
+      ...e,
+      comprobante_url: id_archivo_comprobante ? signFileUrl(id_archivo_comprobante) : null,
+    })),
+  });
+});
+
+router.patch('/api/admin/especialidades/:id', ...adminOnly, async (req, res) => {
+  const decision = String(req.body?.decision || '').toUpperCase();
+  if (!['APROBAR', 'RECHAZAR'].includes(decision)) return fail(res, 400, 'VALIDATION_ERROR', 'La decisión debe ser APROBAR o RECHAZAR.');
+  const motivo = sanitizeText(req.body?.motivo, 300);
+  if (decision === 'RECHAZAR' && !motivo) return fail(res, 400, 'VALIDATION_ERROR', 'Escribe el motivo del rechazo para que el técnico sepa qué corregir.', { field: 'motivo' });
+  const esp = await withTransaction(async (tx) => {
+    const actual = (await tx.query('SELECT id_especialidad, id_usuario, nombre, id_archivo_comprobante FROM especialidades_tecnico WHERE id_especialidad = $1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!actual) throw new HttpError(404, 'NOT_FOUND', 'Especialidad no encontrada.');
+    if (decision === 'APROBAR' && !actual.id_archivo_comprobante) {
+      throw new HttpError(409, 'PROOF_REQUIRED', 'Esta especialidad no tiene comprobante. El técnico debe subirlo antes de aprobarla.');
+    }
+    await tx.query(
+      `UPDATE especialidades_tecnico SET estado = $1, motivo_rechazo = $2, fecha_revision = NOW(), id_admin_revisor = $3
+       WHERE id_especialidad = $4`,
+      [decision === 'APROBAR' ? 'VERIFICADO' : 'RECHAZADA', decision === 'RECHAZAR' ? motivo : null, req.user.id_usuario, actual.id_especialidad]
+    );
+    return actual;
+  });
+  const aviso = decision === 'APROBAR'
+    ? `Aprobamos tu especialidad ${esp.nombre}. Ya puedes recibir solicitudes de esa área.`
+    : `No aprobamos tu especialidad ${esp.nombre}: ${motivo}. Puedes subir otro comprobante.`;
+  realtime.emitToUser(esp.id_usuario, 'especialidad.revisada', { id_especialidad: Number(esp.id_especialidad), decision, aviso });
+  sendPush(esp.id_usuario, decision === 'APROBAR' ? 'Especialidad aprobada' : 'Especialidad no aprobada', aviso, { tipo: 'especialidad' });
+  audit(req, `ESPECIALIDAD_${decision === 'APROBAR' ? 'APROBADA' : 'RECHAZADA'}`, 'especialidad', esp.id_especialidad, { motivo: motivo || undefined });
+  res.json({ mensaje: decision === 'APROBAR' ? 'Especialidad aprobada.' : 'Especialidad rechazada.' });
+});
+
 // RF-41: rechazo con motivo y, si hay sospecha de fraude, bloqueo inmediato (cierra todas sus sesiones).
 router.patch('/api/admin/usuarios/:id/rechazar', ...adminOnly, async (req, res) => {
   const motivo = sanitizeText(req.body?.motivo, 500);

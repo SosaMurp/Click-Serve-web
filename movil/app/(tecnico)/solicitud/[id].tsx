@@ -5,13 +5,12 @@ import { goBack } from '@/src/lib/nav';
 import { AppBar, Banner, Button, color, Icon, radius, Screen, SectionHeader, Skeleton, space, Surface, Text, Ilustracion, ilustracionDe } from '@/src/design';
 import { errorMessage } from '@/src/api/client';
 import { solicitudesApi } from '@/src/api/endpoints';
-import { formatDateTime, formatDistance, formatShortDate, formatTime12 } from '@/src/lib/format';
+import { formatDateTime, formatDistance, formatShortDate, formatHorario, formatTime12 } from '@/src/lib/format';
 import { hapticSuccess } from '@/src/lib/media';
 import { useSession } from '@/src/state/session';
 import { MapView } from '@/src/features/map/MapView';
 import { Gallery } from '@/src/features/orders/Gallery';
 import { useSolicitud } from '@/src/features/orders/hooks';
-import { dialog } from '@/src/ui/dialog';
 import { toast } from '@/src/ui/toast';
 
 // RF-58/59: detalle de una solicitud nueva antes de aceptarla (zona aproximada, sin datos de contacto).
@@ -41,11 +40,11 @@ export default function SolicitudNueva() {
   }
 
   async function discard() {
-    const ok = await dialog.confirm({ title: '¿Descartar esta solicitud?', message: 'Ya no te aparecerá en la lista.', confirmText: 'Descartar' });
-    if (!ok) return;
+    // "No mostrar": solo la oculta para este técnico; la solicitud sigue disponible para los demás.
     setBusy('d');
     try {
       await solicitudesApi.descartar(id);
+      toast.success('Listo, ya no te la mostraremos.');
       goBack(router);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -59,7 +58,7 @@ export default function SolicitudNueva() {
       header={<AppBar title="Solicitud nueva" subtitle={s?.folio} fallbackHref="/trabajos" />}
       footer={s && disponible ? (
         <View style={styles.footer}>
-          <Button title="Descartar" variant="outlined" onPress={discard} loading={busy === 'd'} disabled={!!busy} style={styles.flex} />
+          <Button title="No mostrar" icon="eye-off" variant="outlined" onPress={discard} loading={busy === 'd'} disabled={!!busy} style={styles.flex} />
           <Button variant="accent" title="Aceptar trabajo" icon="check" onPress={accept} loading={busy === 'a'} disabled={!!busy || !user?.aprobado} size="lg" style={styles.flex2} />
         </View>
       ) : undefined}
@@ -85,7 +84,7 @@ export default function SolicitudNueva() {
           <View style={styles.facts}>
             {[
               { icon: 'navigation' as const, label: 'Distancia', value: formatDistance(s.distancia_km) },
-              { icon: 'calendar' as const, label: 'Cuándo', value: s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatTime12(s.hora_preferida)}` : ''}` : 'Lo antes posible' },
+              { icon: 'calendar' as const, label: 'Cuándo', value: s.fecha_preferida ? `${formatShortDate(s.fecha_preferida)}${s.hora_preferida ? ` · ${formatHorario(s.hora_preferida, s.hora_fin)}` : ''}` : 'Lo antes posible' },
               { icon: 'user' as const, label: 'Cliente', value: `${s.cliente_nombre || 'Cliente'} ${s.cliente_apellido || ''}`.trim() },
             ].filter((f) => f.value).map((f, i) => <Fact key={f.label} {...f} linea={i > 0} />)}
           </View>

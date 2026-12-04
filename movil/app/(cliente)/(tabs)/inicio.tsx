@@ -13,10 +13,11 @@ import { clientStatusText, estadoInfo } from '@/src/lib/estado';
 import { formatShortDate } from '@/src/lib/format';
 import { ON_NAVY_SOFT, StatusHeroBody } from '@/src/features/orders/StatusHero';
 import { SuspensionBanner } from '@/src/features/account/SancionesHost';
+import { TelefonoBanner } from '@/src/features/account/TelefonoHost';
 import { activeOrders, needsClientAction, useMisSolicitudes } from '@/src/features/orders/hooks';
 
-// Inicio del cliente: un solo bloque azul arriba con lo importante (el servicio en curso y su siguiente paso,
-// o la invitación a pedir uno); abajo, sin tarjetas anidadas, los oficios más pedidos y la lista de servicios.
+// Inicio del cliente (observaciones del asesor): arriba el bloque azul indica si hay un servicio en curso y su
+// siguiente paso; debajo va "Pedir un servicio" con el buscador arriba de los oficios y al final "Mis servicios".
 export default function Inicio() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,6 +51,12 @@ export default function Inicio() {
 
         {hoy ? (
           <>
+            <View style={styles.enCurso} accessibilityRole="header">
+              <View style={styles.punto} />
+              <Text variant="label" weight="700" tone="onColor">
+                {activas.length > 1 ? `Tienes ${activas.length} servicios en curso` : 'Tienes un servicio en curso'}
+              </Text>
+            </View>
             <StatusHeroBody s={hoy} />
             <Button
               variant="accent"
@@ -73,17 +80,17 @@ export default function Inicio() {
 
       <View style={styles.body}>
         <SuspensionBanner />
+        <TelefonoBanner />
         {user && !user.aprobado ? (
           <Banner tone="warning" title="Tu cuenta está en revisión" body="Revisamos tus documentos. Podrás pedir servicios en cuanto quede aprobada." />
         ) : null}
 
-        <Pressable accessibilityRole="search" accessibilityLabel="Buscar técnicos por nombre o servicio" onPress={() => router.push('/buscar-tecnicos')} style={styles.search}>
-          <Icon name="search" size={20} color={color.inkMuted} />
-          <Text variant="body" tone="muted" style={styles.flex} numberOfLines={1}>Buscar técnico o servicio</Text>
-        </Pressable>
-
         <View style={styles.section}>
           <SectionTitle title="Pedir un servicio" />
+          <Pressable accessibilityRole="search" accessibilityLabel="Buscar técnicos por nombre o servicio" onPress={() => router.push('/buscar-tecnicos')} style={styles.search}>
+            <Icon name="search" size={20} color={color.inkMuted} />
+            <Text variant="body" tone="muted" style={styles.flex} numberOfLines={1}>Buscar técnico o servicio</Text>
+          </Pressable>
           <View style={styles.oficios}>
             {oficios.map((c) => (
               <Oficio key={c.codigo} figura={ilustracionDe(c.nombre)} label={c.nombre} onPress={() => router.push({ pathname: '/nueva-solicitud', params: { categoria: c.codigo } })} />
@@ -180,6 +187,8 @@ const styles = StyleSheet.create({
   roundBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   skeleton: { opacity: 0.25 },
   invite: { gap: space.xs },
+  enCurso: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'flex-start', paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.full, backgroundColor: 'rgba(255,255,255,0.14)', marginBottom: -space.md },
+  punto: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent },
   body: { paddingHorizontal: space.lg, paddingTop: space.xl, gap: space.xl },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg,
