@@ -179,3 +179,27 @@ test('la configuración del panel cambia el retiro mínimo, la comisión y el mo
   assert.equal(panel.status, 200, 'el panel sigue funcionando para poder apagarlo');
   assert.equal(panel.body.configuracion.modo_mantenimiento, true);
 });
+
+test('tesorería consulta la CLABE completa solo de un retiro pendiente y queda en auditoría', async () => {
+  const admin = await as(3);
+  const tecnico = await as(2);
+  await walletFor(tecnico.id, '500.00');
+  const r = await api(server.url, 'POST', '/api/billetera/retiro', { token: tecnico.token, body: { monto: '150.00' }, headers: idem() });
+  const id = r.body.transaccion.id_transaccion;
+
+  const lista = await api(server.url, 'GET', '/api/admin/retiros?estado=EN_PROCESO', { token: admin.token });
+  assert.ok(lista.body.retiros.every((x) => x.clabe_destino.includes('••••')), 'el listado va enmascarado');
+
+  const cuenta = await api(server.url, 'GET', `/api/admin/retiros/${id}/cuenta`, { token: admin.token });
+  assert.equal(cuenta.status, 200);
+  assert.match(cuenta.body.clabe, /^\d{18}$/);
+  const aud = await getPool().query("SELECT 1 FROM auditoria WHERE accion = 'CLABE_CONSULTADA' AND id_entidad = $1", [String(id)]);
+  assert.equal(aud.rowCount, 1);
+
+  // El técnico ve su propio comprobante enmascarado.
+  const comp = await api(server.url, 'GET', `/api/billetera/movimientos/${id}`, { token: tecnico.token });
+  assert.ok(comp.body.comprobante.cuenta_destino.includes('••••'));
+
+  await api(server.url, 'POST', `/api/admin/retiros/${id}/aprobar`, { token: admin.token });
+  assert.equal((await api(server.url, 'GET', `/api/admin/retiros/${id}/cuenta`, { token: admin.token })).status, 409);
+});

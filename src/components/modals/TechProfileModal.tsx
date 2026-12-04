@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { X, FileText, Download, AlertTriangle, Eye, Trash2, ShieldOff, ShieldCheck, ExternalLink, Send } from 'lucide-react'
 import { Badge, Button } from '@components/ui'
+import { useAuthStore } from '@store/authStore'
 import { fileUrl } from '@/lib/archivos'
 import {
   useExpediente, useSuspendUser, useReactivateUser, useDeleteUser, descargarExpediente,
 } from '../../hooks/useAdminQueries'
 import MensajeModal from './MensajeModal'
+import DecisionAprobacion from './DecisionAprobacion'
 import { formatearTelefono } from '../../lib/formatos'
-import './modals.css'
 
 // Expediente real de la cuenta (RF-20, RF-31, RF-36) y acciones del administrador (RF-16, RF-17, RF-32, RF-33).
 interface TechProfileModalProps {
@@ -15,6 +16,10 @@ interface TechProfileModalProps {
   onClose: () => void
   /** id_usuario de la cuenta a revisar */
   userId: number | null
+  /** Pestaña con la que abre (al revisar una solicitud conviene empezar por los documentos) */
+  pestanaInicial?: 'perfil' | 'documentos' | 'acciones'
+  /** Si se pasa, el pie muestra Aprobar y Rechazar: la decisión se toma viendo el expediente */
+  onResolve?: (aprobado: boolean, motivo?: string, bloquear?: boolean) => Promise<void>
 }
 
 const DOC_LABEL: Record<string, string> = {
@@ -27,12 +32,13 @@ const DOC_LABEL: Record<string, string> = {
   ANTECEDENTES: 'Carta de antecedentes',
 }
 const DOC_VARIANT = { APROBADO: 'success', RECHAZADO: 'danger', EN_REVISION: 'warning' } as const
+const DOC_ESTADO: Record<string, string> = { APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', EN_REVISION: 'En revisión' }
 
 const fecha = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 const errorDe = (err: unknown) => (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'No se pudo completar la acción.'
 
-export default function TechProfileModal({ isOpen, onClose, userId }: TechProfileModalProps) {
-  const [activeTab, setActiveTab] = useState<'perfil' | 'documentos' | 'acciones'>('perfil')
+export default function TechProfileModal({ isOpen, onClose, userId, pestanaInicial = 'perfil', onResolve }: TechProfileModalProps) {
+  const [activeTab, setActiveTab] = useState<'perfil' | 'documentos' | 'acciones'>(pestanaInicial)
   const [preview, setPreview] = useState<{ nombre: string; url: string } | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [escribiendo, setEscribiendo] = useState(false)
@@ -43,6 +49,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
   const suspend = useSuspendUser()
   const reactivate = useReactivateUser()
   const remove = useDeleteUser()
+  const miId = useAuthStore(st => st.user?.id_usuario)
 
   if (!isOpen) return null
 
@@ -50,6 +57,8 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
   const estado = (exp?.estado_cuenta || '').toUpperCase()
   const suspendido = estado === 'SUSPENDIDO'
   const esTecnico = exp?.id_rol === 2
+  const esAdmin = exp?.id_rol === 3
+  const esPropia = userId != null && userId === miId
 
   const accion = async (fn: () => Promise<unknown>, ok: string) => {
     setMensaje(null)
@@ -77,15 +86,18 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
       <div className="modal-container modal-container--lg modal-container--fixed fade-in">
         <div className="modal-header">
           <div className="modal-title-wrap">
-            <h3 className="modal-title">{esTecnico ? 'Expediente del técnico' : 'Expediente de la cuenta'}</h3>
-            <p className="modal-subtitle">ID-{userId} · {nombre}</p>
+            <h3 className="modal-title">{onResolve ? 'Solicitud de técnico' : !exp ? 'Perfil' : esTecnico ? 'Perfil del técnico' : esAdmin ? 'Perfil del administrador' : 'Perfil del cliente'}</h3>
+            <p className="modal-subtitle">{nombre}</p>
           </div>
           <button className="modal-close-btn" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <div className="modal-tabs">
-          {([['perfil', 'PERFIL E IDENTIDAD'], ['documentos', 'DOCUMENTOS'], ['acciones', 'ADMINISTRACIÓN Y BAJA']] as const).map(([k, label]) => (
-            <button key={k} className={`modal-tab-btn ${activeTab === k ? 'modal-tab-btn--active' : ''}`} onClick={() => setActiveTab(k)}>
+        <div className="modal-tabs" role="tablist" aria-label="Secciones del expediente">
+          {(onResolve
+            ? [['documentos', 'Documentos'], ['perfil', 'Datos']] as const
+            : [['perfil', 'Datos'], ['documentos', 'Documentos'], ['acciones', 'Cuenta']] as const).filter(([k]) => !(esAdmin && k === 'documentos')).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={activeTab === k}
+              className={`modal-tab-btn ${activeTab === k ? 'modal-tab-btn--active' : ''}`} onClick={() => setActiveTab(k)}>
               {label}
             </button>
           ))}
@@ -95,7 +107,7 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
           {isLoading && <p style={{ color: 'var(--text-mid)' }}>Cargando expediente…</p>}
           {isError && (
             <p style={{ color: 'var(--danger)' }}>
-              No se pudo cargar el expediente. <button className="sop-view-btn" onClick={() => refetch()}>REINTENTAR</button>
+              No se pudo cargar el expediente. <button className="sop-view-btn" onClick={() => refetch()}>Reintentar</button>
             </p>
           )}
 
@@ -112,10 +124,10 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <h4 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{nombre}</h4>
-                    <Badge variant={suspendido ? 'danger' : exp.identidad_verificada ? 'success' : 'warning'}>
-                      {suspendido ? 'SUSPENDIDO' : exp.identidad_verificada ? 'VERIFICADO' : estado || 'PENDIENTE'}
+                    <Badge variant={suspendido ? 'danger' : esAdmin || exp.identidad_verificada ? 'success' : 'warning'}>
+                      {suspendido ? 'Suspendido' : esAdmin ? 'Activo' : exp.identidad_verificada ? 'Verificado' : estado || 'Pendiente'}
                     </Badge>
-                    {exp.verificado_sep && <Badge variant="info">CÉDULA SEP</Badge>}
+                    {esTecnico && exp.verificado_sep && <Badge variant="info">Cédula verificada</Badge>}
                   </div>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-mid)' }}>
                     {exp.correo} · {exp.telefono ? formatearTelefono(exp.telefono) : 'Sin teléfono'} · Registro: {fecha(exp.fecha_registro)}
@@ -124,15 +136,15 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
               </div>
 
               {esTecnico && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                <div className="tp-stats">
                   {[
                     ['Calificación', exp.calificacion ? `${exp.calificacion} ★` : 'Sin reseñas'],
                     ['Trabajos finalizados', String(exp.trabajos)],
                     ['Cancelados', String(exp.cancelados)],
                   ].map(([l, v]) => (
-                    <div key={l} style={{ border: '1px solid var(--border-light)', borderRadius: 12, padding: 14 }}>
-                      <p style={{ margin: 0, fontSize: 12, color: 'var(--text-mid)' }}>{l}</p>
-                      <p style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 700 }}>{v}</p>
+                    <div key={l} className="tp-stat">
+                      <p className="tp-stat-label">{l}</p>
+                      <p className="tp-stat-value">{v}</p>
                     </div>
                   ))}
                 </div>
@@ -174,10 +186,10 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                     <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>{DOC_LABEL[d.tipo] ?? d.tipo}{d.numero ? ` · ${d.numero}` : ''}</p>
                     <p style={{ margin: 0, fontSize: 12, color: 'var(--text-mid)' }}>{d.descripcion || 'Sin descripción'} · {fecha(d.fecha_creacion)}</p>
                   </div>
-                  <Badge variant={DOC_VARIANT[d.estado] ?? 'neutral'}>{d.estado.replace('_', ' ')}</Badge>
+                  <Badge variant={DOC_VARIANT[d.estado] ?? 'neutral'}>{DOC_ESTADO[d.estado] ?? d.estado}</Badge>
                   {d.url && (
                     <Button size="sm" variant="outline" onClick={() => setPreview({ nombre: DOC_LABEL[d.tipo] ?? d.tipo, url: fileUrl(d.url!) })}>
-                      <Eye size={13} /> VER
+                      <Eye size={13} /> Ver
                     </Button>
                   )}
                 </div>
@@ -213,20 +225,26 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                   <p style={{ fontSize: 12, color: 'var(--text-mid)', margin: '2px 0 0' }}>Datos, documentos, especialidades, servicios y calificaciones (sin contraseña).</p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => userId && accion(() => descargarExpediente(userId), 'Expediente descargado.')}>
-                  <Download size={13} /> DESCARGAR
+                  <Download size={13} /> Descargar
                 </Button>
               </div>
 
+              {exp?.id_rol !== 3 && (
               <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <h5 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Enviar mensaje</h5>
                   <p style={{ fontSize: 12, color: 'var(--text-mid)', margin: '2px 0 0' }}>Un aviso personalizado por notificación de la app o por correo.</p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => setEscribiendo(true)}>
-                  <Send size={13} /> ESCRIBIR
+                  <Send size={13} /> Escribir
                 </Button>
               </div>
+              )}
 
+              {esPropia ? (
+                <p style={{ fontSize: 12, color: 'var(--text-mid)', margin: 0 }}>Esta es tu cuenta: no puedes suspenderla ni darla de baja desde aquí.</p>
+              ) : (
+                <>
               <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
                   <h5 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>{suspendido ? 'Cuenta suspendida' : 'Suspender cuenta'}</h5>
@@ -239,12 +257,12 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                 {suspendido ? (
                   <Button variant="primary" size="sm" loading={reactivate.isPending}
                     onClick={() => userId && accion(() => reactivate.mutateAsync(userId), 'Cuenta reactivada.')}>
-                    <ShieldCheck size={13} /> REACTIVAR
+                    <ShieldCheck size={13} /> Reactivar
                   </Button>
                 ) : (
                   <Button variant="outline" size="sm" loading={suspend.isPending} style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}
                     onClick={() => userId && accion(() => suspend.mutateAsync(userId), 'Cuenta suspendida y sesiones cerradas.')}>
-                    <ShieldOff size={13} /> SUSPENDER
+                    <ShieldOff size={13} /> Suspender
                   </Button>
                 )}
               </div>
@@ -259,25 +277,33 @@ export default function TechProfileModal({ isOpen, onClose, userId }: TechProfil
                     </p>
                   </div>
                   {!showDeleteConfirm && (
-                    <Button size="sm" style={{ background: 'var(--danger)', color: '#fff' }} onClick={() => setShowDeleteConfirm(true)}>
-                      <Trash2 size={13} /> DAR DE BAJA
+                    <Button size="sm" variant="danger" onClick={() => setShowDeleteConfirm(true)}>
+                      <Trash2 size={13} /> Dar de baja
                     </Button>
                   )}
                 </div>
                 {showDeleteConfirm && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-                    <input type="password" className="field-input" placeholder="Tu contraseña de administrador"
-                      value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1 }} />
-                    <Button size="sm" style={{ background: 'var(--danger)', color: '#fff' }} loading={remove.isPending} disabled={!password} onClick={eliminar}>
-                      CONFIRMAR BAJA
+                  <div className="baja-confirm">
+                    <label className="sr-only" htmlFor="baja-pass">Tu contraseña de administrador</label>
+                    <input id="baja-pass" type="password" autoComplete="current-password" className="field-input" placeholder="Tu contraseña de administrador"
+                      value={password} onChange={e => setPassword(e.target.value)} />
+                    <Button size="sm" variant="danger" loading={remove.isPending} disabled={!password} onClick={eliminar}>
+                      Confirmar baja
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setShowDeleteConfirm(false); setPassword('') }}>CANCELAR</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setShowDeleteConfirm(false); setPassword('') }}>Cancelar</Button>
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
           )}
         </div>
+        {onResolve && exp && (
+          <div className="modal-footer">
+            <DecisionAprobacion nombre={nombre} onResolve={onResolve} onListo={onClose} />
+          </div>
+        )}
       </div>
       {escribiendo && userId != null && <MensajeModal userId={userId} nombre={nombre} onClose={() => setEscribiendo(false)} />}
     </div>

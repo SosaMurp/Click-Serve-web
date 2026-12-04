@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useEmbebido } from './embebido'
 
 interface PageHeaderProps {
   title: string
@@ -7,8 +8,13 @@ interface PageHeaderProps {
   children?: ReactNode
 }
 
-/** Encabezado común de las pantallas del panel: título, subtítulo y acciones. */
+/**
+ * Encabezado común de las pantallas del panel: título, subtítulo y acciones.
+ * Dentro de una sección con pestañas el título ya está arriba: solo quedan las acciones.
+ */
 export default function PageHeader({ title, sub, children }: PageHeaderProps) {
+  const embebido = useEmbebido()
+  if (embebido) return children ? <div className="sec-actions">{children}</div> : null
   return (
     <header className="dash-page-header">
       <div>

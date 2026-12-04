@@ -5,6 +5,7 @@ const { auth } = require('../middleware/auth');
 const { ROL, requireRole } = require('../middleware/roles');
 const { fail } = require('../lib/http');
 const { audit } = require('../lib/audit');
+const { escribirPdf } = require('../lib/pdfTabla');
 
 // Reportes del panel (RF-93, RF-95, RF-96): alcance temporal, dimensiones y formato.
 // CSV se envía por partes (RNF-15) para no armar todo el archivo en memoria; Excel lleva una hoja por dimensión;
@@ -78,7 +79,7 @@ const DIMENSIONES = {
                  (SELECT COUNT(*)::int FROM documentos_usuario d WHERE d.id_usuario = u.id_usuario AND d.estado = 'EN_REVISION') AS documentos_pendientes,
                  to_char(u.fecha_revision AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS revision, u.motivo_rechazo
           FROM usuarios u
-          WHERE u.id_rol = 2 AND u.anonimizado = false AND u.fecha_registro::date >= $1::date AND u.fecha_registro::date < $2::date
+          WHERE u.id_rol = 2 AND u.anonimizado = false AND ${EN_RANGO('u.fecha_registro')}
           ORDER BY u.fecha_registro`,
   }],
 };
@@ -96,7 +97,7 @@ router.get('/api/admin/reportes', auth, requireRole(ROL.ADMIN), async (req, res)
   if (!r) return fail(res, 400, 'VALIDATION_ERROR', 'Rango de fechas no válido (máximo un año).', { field: 'desde' });
   const dims = String(req.query.dimensiones || 'servicios').split(',').map((d) => d.trim()).filter((d) => DIMENSIONES[d]);
   if (dims.length === 0) return fail(res, 400, 'VALIDATION_ERROR', 'Elige al menos una dimensión.', { field: 'dimensiones' });
-  const formato = ['csv', 'xlsx', 'json'].includes(req.query.formato) ? req.query.formato : 'csv';
+  const formato = ['csv', 'xlsx', 'json', 'pdf'].includes(req.query.formato) ? req.query.formato : 'csv';
   const hojas = dims.flatMap((d) => DIMENSIONES[d]);
   const nombre = `Reporte_ClickServe_${r.desde}_${r.hasta}`;
   audit(req, 'REPORTE_EXPORTADO', 'reporte', null, { dims, formato, desde: r.desde, hasta: r.hasta });
@@ -108,6 +109,17 @@ router.get('/api/admin/reportes', auth, requireRole(ROL.ADMIN), async (req, res)
       datos.push({ hoja: h.hoja, columnas: h.columnas.map(([, t]) => t), filas: rows.map((row) => h.columnas.map(([k]) => row[k] ?? null)) });
     }
     return res.json({ alcance: r.etiqueta, desde: r.desde, generado: new Date().toISOString(), hojas: datos });
+  }
+
+  if (formato === 'pdf') {
+    const datos = [];
+    for (const h of hojas) {
+      const { rows } = await db().query(h.sql, [r.desde, r.hasta]);
+      datos.push({ hoja: h.hoja, columnas: h.columnas.map(([, t]) => t), filas: rows.map((row) => h.columnas.map(([k]) => row[k] ?? '')) });
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${nombre}.pdf"`);
+    return escribirPdf(res, { titulo: 'Reporte de operación · Click & Serve', subtitulo: `${r.etiqueta} · generado ${new Date().toLocaleString('es-MX', { timeZone: TZ })}`, hojas: datos });
   }
 
   if (formato === 'xlsx') {

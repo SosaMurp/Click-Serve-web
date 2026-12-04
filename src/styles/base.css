@@ -1,0 +1,59 @@
+/* ══ BASE: reinicio, tipografía y utilidades globales ══ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-family: var(--font); font-size: 14px; line-height: 1.5; }
+
+body {
+  min-height: 100vh;
+  background: var(--bg-page);
+  color: var(--text-dark);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3, h4 { color: var(--title); }
+::selection { background: var(--accent-glow); }
+
+/* Números alineados en tablas y cifras */
+.num, td, .ms-value, .stat-value { font-variant-numeric: tabular-nums; }
+
+/* Foco visible y consistente en todo el panel */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Texto solo para lectores de pantalla */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Barras de desplazamiento discretas */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ── Animaciones ── */
+@keyframes fadeIn   { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop      { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes pulse    { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@keyframes spin     { to { transform: rotate(360deg); } }
+@keyframes slideIn  { from { transform: translateX(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dotBlink { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+@keyframes shimmer  { 0% { background-position: 200% center; } 100% { background-position: -200% center; } }
+
+/* `backwards` (no `both`): al terminar no deja un transform aplicado. Un transform
+   residual convierte la página en el contenedor de los modales (position: fixed). */
+.fade-in  { animation: fadeIn .25s ease backwards; }
+.slide-in { animation: slideIn .25s ease backwards; }
+
+/* Movimiento reducido: solo fundidos cortos; los spinners siguen girando porque indican carga */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .fade-in, .slide-in, .modal-backdrop, .modal-container, .toast,
+  .mx-menu, .rf-pop { animation-name: fadeOnly !important; animation-duration: .12s !important; }
+  .db-skeleton, .mapa-pt--sos, .mapa-chip-dot--sos { animation: none !important; }
+}

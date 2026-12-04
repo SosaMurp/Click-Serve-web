@@ -9,7 +9,7 @@ import type { EstadoServicio, ServicioFila } from '@api/servicios'
 import { mensajeDeError } from '@/lib/errores'
 import './servicios.css'
 
-const ESTATUS_BADGE = { Completado: 'success', Cancelado: 'danger', Pendiente: 'neutral', 'En Curso': 'warning' } as const
+const ESTATUS_BADGE = { Completado: 'success', Cancelado: 'danger', Pendiente: 'warning', 'En Curso': 'info' } as const
 
 const persona = (n?: string | null, a?: string | null) => [n, a].filter(Boolean).join(' ')
 const dinero = (v?: string | number | null) =>
@@ -82,7 +82,7 @@ export default function ServiciosPage() {
               </thead>
               <tbody>
                 {filas.length === 0 && (
-                  <tr><td colSpan={6} className="srv-empty">
+                  <tr><td colSpan={6} className="srv-empty table-empty">
                     {q || estado !== 'todos' ? 'Ningún servicio coincide con la búsqueda o el filtro.' : 'Todavía no hay servicios registrados.'}
                   </td></tr>
                 )}
@@ -98,7 +98,7 @@ export default function ServiciosPage() {
                     <td>{persona(s.tecnico_nombre, s.tecnico_apellido) || <span className="srv-muted">Sin asignar</span>}</td>
                     <td>
                       <span className="srv-estado">
-                        <Badge variant={ESTATUS_BADGE[s.estatus] ?? 'neutral'}>{s.estatus}</Badge>
+                        <Badge variant={ESTATUS_BADGE[s.estatus] ?? 'neutral'}>{s.estatus === 'En Curso' ? 'En curso' : s.estatus}</Badge>
                         {s.alerta_sos && <Badge variant="danger"><Siren size={11} /> SOS</Badge>}
                       </span>
                     </td>

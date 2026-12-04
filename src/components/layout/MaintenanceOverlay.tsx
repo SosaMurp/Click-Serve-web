@@ -31,7 +31,7 @@ export default function MaintenanceOverlay({ isActive, onDeactivate }: Maintenan
       </div>
 
       <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 10px', color: '#fff' }}>
-        SISTEMA EN MODO MANTENIMIENTO GLOBAL
+        La plataforma está en mantenimiento
       </h1>
 
       <p style={{ fontSize: 14, color: '#667085', maxWidth: 520, lineHeight: 1.6, margin: '0 0 28px' }}>
@@ -43,7 +43,7 @@ export default function MaintenanceOverlay({ isActive, onDeactivate }: Maintenan
         style={{ background: '#D92D20', color: '#fff', border: 'none' }}
         onClick={onDeactivate}
       >
-        <Lock size={16} /> DESACTIVAR MODO MANTENIMIENTO (ADMIN)
+        <Lock size={16} /> Quitar modo mantenimiento
       </Button>
     </div>
   )

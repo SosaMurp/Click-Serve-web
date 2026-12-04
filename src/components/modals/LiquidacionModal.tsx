@@ -3,7 +3,6 @@ import { X, Check, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@components/ui'
 import { useLiquidacion, useLiquidar } from '../../hooks/useAdminQueries'
 import type { IncidenciaRow, LiquidarResultado } from '../../types/api'
-import './modals.css'
 
 // Liquidación de conflictos (RF-82, RF-83): cuánto se devuelve al cliente y qué multa operativa se aplica al técnico.
 // Al confirmar, el servidor asienta el movimiento y actualiza la billetera del técnico; el caso se liquida una sola vez.
@@ -50,7 +49,7 @@ export default function LiquidacionModal({ incidencia: i, onClose }: { incidenci
     }
   }
 
-  const aviso: React.CSSProperties = { background: '#FFF3D6', border: '1px solid #FFE3A3', padding: 12, borderRadius: 8, fontSize: 12, color: 'var(--warning)', display: 'flex', gap: 8, alignItems: 'flex-start' }
+  const aviso: React.CSSProperties = { background: 'var(--warning-soft)', border: '1px solid var(--warning-line, #FFE3A3)', padding: 12, borderRadius: 8, fontSize: 12, color: 'var(--warning)', display: 'flex', gap: 8, alignItems: 'flex-start' }
   const resumen: React.CSSProperties = { background: 'var(--bg-sunk)', border: '1px solid var(--border-light)', borderRadius: 8, padding: 12, fontSize: 13, display: 'grid', gap: 4 }
 
   return (
@@ -154,10 +153,10 @@ export default function LiquidacionModal({ incidencia: i, onClose }: { incidenci
         </div>
 
         <div className="modal-footer">
-          <Button variant="ghost" size="sm" onClick={onClose}>{info && !info.liquidada && !hecho ? 'CANCELAR' : 'CERRAR'}</Button>
+          <Button variant="ghost" size="sm" onClick={onClose}>{info && !info.liquidada && !hecho ? 'Cancelar' : 'Cerrar'}</Button>
           {info && !info.liquidada && !hecho && (
             <Button variant="primary" size="sm" loading={liquidar.isPending} disabled={!!problema} onClick={confirmar}>
-              <Check size={14} /> LIQUIDAR CASO
+              <Check size={14} /> Liquidar caso
             </Button>
           )}
         </div>

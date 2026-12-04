@@ -9,18 +9,16 @@ import TwoFactorPage from '@pages/auth/TwoFactorPage'
 import RecoverPasswordPage from '@pages/auth/RecoverPasswordPage'
 import CambiarContrasenaPage from '@pages/auth/CambiarContrasenaPage'
 import RegisterPage from '@pages/auth/RegisterPage'
-import RequestSentPage from '@pages/auth/RequestSentPage'
 import DashboardLayout from '@components/layout/DashboardLayout'
 
 // Cada sección del panel se descarga al abrirla: Leaflet (mapa) y Recharts (tablero) no se bajan
 // en el login ni en las pantallas que no los usan.
 const DashboardPage = lazy(() => import('@pages/dashboard/DashboardPage'))
-const ValidacionesPage = lazy(() => import('@pages/validaciones/ValidacionesPage'))
+const ServiciosSeccion = lazy(() => import('@pages/servicios/ServiciosSeccion'))
+const TecnicosSeccion = lazy(() => import('@pages/tecnicos/TecnicosSeccion'))
 const TecnicosPage = lazy(() => import('@pages/tecnicos/TecnicosPage'))
-const ServiciosPage = lazy(() => import('@pages/servicios/ServiciosPage'))
-const MapaPage = lazy(() => import('@pages/mapa/MapaPage'))
 const FinanzasPage = lazy(() => import('@pages/finanzas/FinanzasPage'))
-const ConfiguracionPage = lazy(() => import('@pages/configuracion/ConfiguracionPage'))
+const ConfiguracionSeccion = lazy(() => import('@pages/configuracion/ConfiguracionSeccion'))
 const PerfilPage = lazy(() => import('@pages/perfil/PerfilPage'))
 const SoportePage = lazy(() => import('@pages/soporte/SoportePage'))
 
@@ -48,7 +46,6 @@ export default function App() {
         <Route element={<GuestRoute />}>
           <Route path="/login"         element={<LoginPage />} />
           <Route path="/register"      element={<RegisterPage />} />
-          <Route path="/register/sent" element={<RequestSentPage />} />
           <Route path="/verify-2fa"    element={<TwoFactorPage />} />
           <Route path="/recover"       element={<RecoverPasswordPage />} />
         </Route>
@@ -58,13 +55,17 @@ export default function App() {
           <Route path="cambiar-contrasena" element={<CambiarContrasenaPage />} />
           <Route element={<DashboardLayout />}>
             <Route path="dashboard"      element={<Suspense fallback={<Cargando />}><DashboardPage /></Suspense>} />
-            <Route path="validaciones"   element={<Suspense fallback={<Cargando />}><ValidacionesPage /></Suspense>} />
-            <Route path="tecnicos"       element={<Suspense fallback={<Cargando />}><TecnicosPage /></Suspense>} />
-            <Route path="servicios"     element={<Suspense fallback={<Cargando />}><ServiciosPage /></Suspense>} />
+            <Route path="servicios"      element={<Suspense fallback={<Cargando />}><ServiciosSeccion /></Suspense>} />
+            <Route path="tecnicos"       element={<Suspense fallback={<Cargando />}><TecnicosSeccion /></Suspense>} />
+            <Route path="clientes"       element={<Suspense fallback={<Cargando />}><TecnicosPage tipo="clientes" /></Suspense>} />
+            <Route path="pagos"          element={<Suspense fallback={<Cargando />}><FinanzasPage /></Suspense>} />
             <Route path="soporte"        element={<Suspense fallback={<Cargando />}><SoportePage /></Suspense>} />
-            <Route path="mapa"           element={<Suspense fallback={<Cargando />}><MapaPage /></Suspense>} />
-            <Route path="finanzas"       element={<Suspense fallback={<Cargando />}><FinanzasPage /></Suspense>} />
-            <Route path="configuracion"  element={<Suspense fallback={<Cargando />}><ConfiguracionPage /></Suspense>} />
+            <Route path="configuracion"  element={<Suspense fallback={<Cargando />}><ConfiguracionSeccion /></Suspense>} />
+            {/* Direcciones anteriores: siguen funcionando y llevan a su nuevo lugar */}
+            <Route path="validaciones"    element={<Navigate to="/tecnicos?vista=por-aprobar" replace />} />
+            <Route path="mapa"            element={<Navigate to="/servicios?vista=mapa" replace />} />
+            <Route path="finanzas"        element={<Navigate to="/pagos" replace />} />
+            <Route path="administradores" element={<Navigate to="/configuracion?vista=equipo" replace />} />
             <Route path="perfil"         element={<Suspense fallback={<Cargando />}><PerfilPage /></Suspense>} />
           </Route>
         </Route>

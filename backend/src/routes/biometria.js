@@ -9,6 +9,10 @@ const realtime = require('../lib/realtime');
 const { fetchWithTimeout } = require('../services/payments');
 const vida = require('../services/vida');
 const { rateLimit } = require('../middleware/rateLimit');
+const { getConfig } = require('../services/config');
+
+// RF-98: distancia máxima (menor = más parecido) para dar el rostro por coincidente. Media es el umbral del modelo.
+const UMBRAL_POR_SENSIBILIDAD = { Baja: 0.55, Media: 0.48, Alta: 0.4 };
 
 const router = express.Router();
 const db = () => getPool();
@@ -97,7 +101,10 @@ router.post(
       return fail(res, 503, 'BIOMETRIC_UNAVAILABLE', 'El servicio de verificación facial no está disponible. Intenta más tarde.');
     }
 
-    const aprobado = model.match === true;
+    const sensibilidad = (await getConfig()).sensibilidad_ia;
+    const umbral = UMBRAL_POR_SENSIBILIDAD[sensibilidad] ?? UMBRAL_POR_SENSIBILIDAD.Media;
+    const aprobado = Number.isFinite(model.distance) ? model.distance <= umbral : model.match === true;
+    model = { ...model, match: aprobado, umbral, sensibilidad };
     const estado = aprobado ? 'APROBADO' : 'RECHAZADO';
     const { rows } = await db().query(
       `UPDATE verificaciones_biometricas SET estado = $1, resultado = $2::jsonb, fecha_resolucion = NOW()

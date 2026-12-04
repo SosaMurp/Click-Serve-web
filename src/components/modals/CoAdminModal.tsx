@@ -4,7 +4,6 @@ import { Button, Input } from '@components/ui'
 import { useCreateCoAdmin } from '../../hooks/useAdminQueries'
 import { correoValido, normalizarCorreo, normalizarTelefono, nombreValido } from '../../lib/formatos'
 import { mensajeDeError } from '../../lib/errores'
-import './modals.css'
 
 // RF-26: un administrador da de alta a otro. El registro público no crea administradores.
 export default function CoAdminModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -54,7 +53,7 @@ export default function CoAdminModal({ isOpen, onClose }: { isOpen: boolean; onC
         <div className="modal-header">
           <div className="modal-title-wrap">
             <h3 className="modal-title">Nuevo coadministrador</h3>
-            <p className="modal-subtitle">ACCESO AL PANEL DE ADMINISTRACIÓN</p>
+            <p className="modal-subtitle">Acceso al panel de administración</p>
           </div>
           <button className="modal-close-btn" onClick={cerrar}><X size={18} /></button>
         </div>
@@ -67,7 +66,7 @@ export default function CoAdminModal({ isOpen, onClose }: { isOpen: boolean; onC
                 En su primer acceso usará esa contraseña temporal, recibirá un código de verificación en el mismo correo y deberá crear su propia contraseña.
               </p>
             </div>
-            <div className="modal-footer"><Button variant="primary" size="sm" onClick={cerrar}>LISTO</Button></div>
+            <div className="modal-footer"><Button variant="primary" size="sm" onClick={cerrar}>Listo</Button></div>
           </>
         ) : (
           <form onSubmit={guardar}>
@@ -85,9 +84,9 @@ export default function CoAdminModal({ isOpen, onClose }: { isOpen: boolean; onC
               {error && <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--danger-ink)' }}>{error}</p>}
             </div>
             <div className="modal-footer">
-              <Button type="button" variant="ghost" size="sm" onClick={cerrar}>CANCELAR</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={cerrar}>Cancelar</Button>
               <Button type="submit" variant="primary" size="sm" loading={crear.isPending}>
-                <UserPlus size={13} /> REGISTRAR Y ENVIAR ACCESO
+                <UserPlus size={13} /> Crear y enviar acceso
               </Button>
             </div>
           </form>

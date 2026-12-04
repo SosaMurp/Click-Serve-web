@@ -7,6 +7,7 @@ const { getPool, closePool } = require('./src/db/pool');
 const { barrerAsignaciones } = require('./src/services/asignacion');
 const { vencerPreciosBase } = require('./src/services/precioBase');
 const { procesarReembolsos } = require('./src/services/stripe');
+const { isDevelopment } = require('./src/lib/env');
 
 // RNF-34: un técnico sin latido en 5 minutos deja de figurar como disponible.
 // En el mismo barrido, la búsqueda automática pasa al siguiente técnico más cercano si la propuesta venció.
@@ -24,6 +25,14 @@ function startAvailabilitySweep() {
   timer.unref();
 }
 
+// Fuera de desarrollo, sin estas variables el servidor funciona pero queda abierto: todos los usuarios
+// comparten la IP del proxy en los límites de intentos y cualquier página web puede llamar a la API.
+function warnInsecureDeploy() {
+  if (isDevelopment()) return;
+  if (!process.env.TRUST_PROXY) console.warn('AVISO: TRUST_PROXY no está definido; detrás de un proxy todos compartirían la IP en los límites de intentos.');
+  if (!process.env.CORS_ORIGINS) console.warn('AVISO: CORS_ORIGINS no está definido; cualquier origen web puede llamar a la API.');
+}
+
 async function start(port = process.env.PORT || 3000) {
   // DB_AUTO_MIGRATE=false evita que el arranque modifique la base (p. ej. una base remota con datos que
   // todavía no se ha revisado). Las migraciones se aplican entonces a mano con `npm run db:migrate`.
@@ -32,6 +41,7 @@ async function start(port = process.env.PORT || 3000) {
   } else {
     await migrate();
   }
+  warnInsecureDeploy();
   const server = http.createServer(createApp());
   realtime.attach(server);
   startAvailabilitySweep();

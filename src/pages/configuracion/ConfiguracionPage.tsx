@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Settings2, Shield, MapPin, AlertTriangle, Save, CheckCircle, Power } from 'lucide-react'
+import { Settings2, MapPin, AlertTriangle, Save, CheckCircle, Power } from 'lucide-react'
 import MaintenanceOverlay from '@components/layout/MaintenanceOverlay'
 import PageHeader from '@components/ui/PageHeader'
 import './configuracion.css'
@@ -9,12 +9,11 @@ import { mensajeDeError } from '@/lib/errores'
 import { usePlatformSettings, useUpdatePlatformSettings } from '../../hooks/useAdminQueries'
 import type { UpdateSettingsPayload } from '../../types/api'
 
-type Seccion = 'finanzas' | 'operacion' | 'identidad' | 'sistema'
+type Seccion = 'finanzas' | 'operacion' | 'sistema'
 
 const SECCIONES: { id: Seccion; label: string; sub: string; icon: typeof Settings2; pronto?: boolean }[] = [
   { id: 'finanzas', label: 'Finanzas', sub: 'Comisión, retiros y multas', icon: Settings2 },
   { id: 'operacion', label: 'Operación', sub: 'Radio y tiempos de servicio', icon: MapPin },
-  { id: 'identidad', label: 'Identidad', sub: 'Verificación de técnicos', icon: Shield, pronto: true },
   { id: 'sistema', label: 'Sistema', sub: 'Modo mantenimiento', icon: Power },
 ]
 
@@ -166,13 +165,13 @@ export default function ConfiguracionPage() {
               </div>
               <div className="cfg-row">
                 <div className="cfg-field">
-                  <label className="cfg-label" htmlFor="cfg-multa">Multa operativa estándar</label>
+                  <label className="cfg-label" htmlFor="cfg-multa">Multa sugerida por incumplir las reglas</label>
                   <div className="cfg-input-suffix">
                     <span className="cfg-prefix">$</span>
                     <input id="cfg-multa" className="cfg-input cfg-input--prefix" type="number" min={0} value={fine} onChange={e => setFine(e.target.value)} />
                     <span className="cfg-suffix">MXN</span>
                   </div>
-                  <p className="cfg-hint">Monto que se sugiere al liquidar un conflicto por violar los T&amp;C. Se puede ajustar en cada caso.</p>
+                  <p className="cfg-hint">Monto que se propone al resolver un problema en el que el técnico incumplió los términos de uso. Se puede ajustar en cada caso.</p>
                 </div>
               </div>
               {pie('finanzas')}
@@ -200,32 +199,6 @@ export default function ConfiguracionPage() {
                 </div>
               </div>
               {pie('operacion')}
-            </>
-          )}
-
-          {seccion === 'identidad' && (
-            <>
-              <p className="cfg-hint">Todavía no modifican la app: se activarán junto con la verificación de INE y biometría.</p>
-              <div className="cfg-row cfg-row--top">
-                <div className="cfg-field" style={{ flex: 2 }}>
-                  <div className="cfg-slider-header">
-                    <label className="cfg-label" htmlFor="cfg-umbral">Umbral de aprobación automática</label>
-                    <span className="cfg-slider-val">85%</span>
-                  </div>
-                  <input id="cfg-umbral" className="cfg-slider" type="range" min={50} max={100} value={85} disabled readOnly
-                    style={{ '--fill': '70%' } as React.CSSProperties} />
-                  <div className="cfg-slider-ticks"><span>Estricto (50%)</span><span>Flexible (100%)</span></div>
-                  <p className="cfg-hint">Las identidades que superen este % de similitud facial se aprueban sin intervención manual.</p>
-                </div>
-                <div className="cfg-field cfg-toggle-field">
-                  <label className="cfg-label" htmlFor="cfg-sep">Validación obligatoria en SEP</label>
-                  <label className="cfg-toggle">
-                    <input id="cfg-sep" type="checkbox" checked disabled readOnly />
-                    <span className="cfg-toggle-track" />
-                  </label>
-                  <p className="cfg-hint">Rechaza automáticamente a los técnicos cuya Cédula Profesional no exista en el Registro Nacional.</p>
-                </div>
-              </div>
             </>
           )}
 

@@ -6,7 +6,6 @@ import PageHeader from '@components/ui/PageHeader'
 import MetricStrip from '@components/ui/MetricStrip'
 import { useIncidencias, useUpdateIncidencia } from '../../hooks/useAdminQueries'
 import type { AccionIncidencia, IncidenciaRow, IncidenciaTipo, Prioridad } from '../../types/api'
-import '@components/modals/modals.css'
 import TicketsPanel from './TicketsPanel'
 import LiquidacionModal from '@components/modals/LiquidacionModal'
 import api from '../../api/axios'
@@ -16,6 +15,19 @@ import './soporte.css'
 
 // Incidencias que clientes y técnicos reportan desde la app (RF-56, RF-109/110) y que soporte atiende aquí
 // (RF-114 clasificar, RF-118 historial, RF-121 revisar el caso).
+
+// Estado del servicio tal como lo guarda la app (EN_SITIO, FINALIZADA…) → palabras normales
+const ESTADO_SERVICIO: Record<string, string> = {
+  PENDIENTE: 'Pendiente', ASIGNADA: 'Asignado', ACEPTADA: 'Aceptado', EN_CAMINO: 'Técnico en camino', EN_SITIO: 'Técnico en el lugar',
+  EN_PROCESO: 'En proceso', EN_CURSO: 'En curso', FINALIZADA: 'Terminado', COMPLETADA: 'Terminado', CANCELADA: 'Cancelado', SUSPENDIDA: 'Pausado',
+}
+function estadoServicio(e?: string | null) {
+  if (!e) return ''
+  const k = e.toUpperCase()
+  if (ESTADO_SERVICIO[k]) return ESTADO_SERVICIO[k]
+  const t = k.replace(/_/g, ' ').toLowerCase()
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 
 const TIPO_LABEL: Record<IncidenciaTipo, string> = {
   NO_SE_PRESENTO: 'El técnico no llegó',
@@ -93,14 +105,14 @@ export default function SoportePage() {
 
   return (
     <div className="sop-page fade-in">
-      <PageHeader title="Soporte" sub="Incidencias de servicios y tickets de clientes y técnicos" />
+      <PageHeader title="Soporte" sub="Problemas reportados en servicios y mensajes de ayuda de clientes y técnicos" />
 
-      <div className="tec-tabs">
-        <button className={`tec-tab ${seccion === 'incidencias' ? 'tec-tab--active' : ''}`} onClick={() => setSeccion('incidencias')}>
-          INCIDENCIAS DE SERVICIOS
+      <div className="tec-tabs" role="tablist" aria-label="Secciones de soporte">
+        <button type="button" role="tab" aria-selected={seccion === 'incidencias'} className={`tec-tab ${seccion === 'incidencias' ? 'tec-tab--active' : ''}`} onClick={() => setSeccion('incidencias')}>
+          Problemas en servicios
         </button>
-        <button className={`tec-tab ${seccion === 'tickets' ? 'tec-tab--active' : ''}`} onClick={() => setSeccion('tickets')}>
-          TICKETS DE SOPORTE
+        <button type="button" role="tab" aria-selected={seccion === 'tickets'} className={`tec-tab ${seccion === 'tickets' ? 'tec-tab--active' : ''}`} onClick={() => setSeccion('tickets')}>
+          Mensajes de ayuda
         </button>
       </div>
 
@@ -116,7 +128,7 @@ export default function SoportePage() {
       <div className="val-toolbar">
         <div className="val-search">
           <Search size={14} />
-          <input placeholder="Buscar por folio, orden, cliente, técnico o descripción..." value={search} onChange={e => setSearch(e.target.value)} />
+          <input type="search" aria-label="Buscar incidencias" placeholder="Buscar por folio, orden, cliente, técnico o descripción…" value={search} onChange={e => setSearch(e.target.value)} />
         </div>
       </div>
 
@@ -124,24 +136,24 @@ export default function SoportePage() {
         <div className="table-scroll"><table className="dash-table sop-table">
           <thead>
             <tr>
-              <th>FOLIO / FECHA</th>
-              <th>TIPO</th>
-              <th>CLIENTE / TÉCNICO</th>
-              <th>ORDEN</th>
-              <th>PRIORIDAD</th>
-              <th>ACCIONES</th>
+              <th>Folio / fecha</th>
+              <th>Tipo</th>
+              <th>Cliente / técnico</th>
+              <th>Servicio</th>
+              <th>Prioridad</th>
+              <th><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            {actual.isLoading && <tr><td colSpan={6} className="sop-empty">Cargando incidencias…</td></tr>}
+            {actual.isLoading && <tr><td colSpan={6} className="sop-empty table-empty">Cargando incidencias…</td></tr>}
             {actual.isError && (
-              <tr><td colSpan={6} className="sop-empty">
+              <tr><td colSpan={6} className="sop-empty table-empty">
                 No se pudieron cargar las incidencias.{' '}
-                <button className="sop-view-btn" onClick={() => actual.refetch()}>REINTENTAR</button>
+                <button className="sop-view-btn" onClick={() => actual.refetch()}>Reintentar</button>
               </td></tr>
             )}
             {!actual.isLoading && !actual.isError && filtered.length === 0 && (
-              <tr><td colSpan={6} className="sop-empty">{vista === 'resueltas' ? 'Todavía no hay incidencias resueltas.' : vista === 'abiertas' ? 'No hay incidencias abiertas.' : 'Ninguna incidencia abierta coincide con este filtro.'}</td></tr>
+              <tr><td colSpan={6} className="sop-empty table-empty">{vista === 'resueltas' ? 'Todavía no hay incidencias resueltas.' : vista === 'abiertas' ? 'No hay incidencias abiertas.' : 'Ninguna incidencia abierta coincide con este filtro.'}</td></tr>
             )}
             {filtered.map(i => (
               <tr key={i.id_incidencia}>
@@ -159,12 +171,12 @@ export default function SoportePage() {
                 </td>
                 <td>
                   <p className="dash-table-name">{i.folio_solicitud ?? '—'}</p>
-                  <p className="dash-table-id">{i.estado_solicitud ?? ''}</p>
+                  <p className="dash-table-id">{estadoServicio(i.estado_solicitud)}</p>
                 </td>
                 <td><Badge variant={PRIORIDAD_VARIANT[i.prioridad]}>{i.prioridad}</Badge></td>
                 <td>
                   <button className="sop-view-btn" onClick={() => setSelected(i)}>
-                    {i.estado === 'ABIERTA' ? 'ATENDER' : 'VER CASO'}
+                    {i.estado === 'ABIERTA' ? 'Atender' : 'Ver caso'}
                   </button>
                 </td>
               </tr>
@@ -199,7 +211,7 @@ async function exportarCaso(id: number) {
       ] : []),
     ].join('')}</dl>
     <h2>Orden de servicio</h2><dl>${[
-      campo('Categoría', inc.categoria), campo('Estado', inc.estado_solicitud), campo('Pago', inc.estado_pago), campo('Monto (MXN)', inc.monto),
+      campo('Categoría', inc.categoria), campo('Estado', estadoServicio(inc.estado_solicitud)), campo('Pago', inc.estado_pago), campo('Monto (MXN)', inc.monto),
       campo('Cliente', `${inc.cliente} · ${inc.cliente_correo ?? ''}`), campo('Técnico', inc.tecnico?.trim() ? `${inc.tecnico} · ${inc.tecnico_correo ?? ''}` : 'Sin asignar'),
       campo('Dirección', inc.direccion), campo('Solicitada', f(inc.fecha_solicitud)), campo('Llegada del técnico', f(inc.fecha_llegada)),
     ].join('')}</dl>
@@ -232,8 +244,6 @@ function IncidenciaModal({ incidencia: i, onClose }: { incidencia: IncidenciaRow
     }
   }
 
-  const label: React.CSSProperties = { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-dark)', display: 'block', marginBottom: 6 }
-  const field: React.CSSProperties = { width: '100%', padding: 10, borderRadius: 8, border: '1px solid var(--border-strong, #8B93A1)', fontFamily: 'inherit', fontSize: 13, background: '#fff' }
 
   return (
     <>
@@ -258,28 +268,28 @@ function IncidenciaModal({ incidencia: i, onClose }: { incidencia: IncidenciaRow
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
             <div><span style={{ color: 'var(--text-mid)' }}>Cliente</span><br /><strong>{persona(i.cliente_nombre, i.cliente_apellido)}</strong></div>
             <div><span style={{ color: 'var(--text-mid)' }}>Técnico</span><br /><strong>{persona(i.tecnico_nombre, i.tecnico_apellido)}</strong></div>
-            <div><span style={{ color: 'var(--text-mid)' }}>Estado de la orden</span><br /><strong>{i.estado_solicitud ?? '—'}</strong></div>
+            <div><span style={{ color: 'var(--text-mid)' }}>Estado del servicio</span><br /><strong>{estadoServicio(i.estado_solicitud) || '—'}</strong></div>
             <div><span style={{ color: 'var(--text-mid)' }}>Pago</span><br /><strong>{i.estado_pago ?? '—'}</strong></div>
           </div>
 
           {abierta ? (
             <>
-              <div>
-                <label style={label}>Prioridad</label>
-                <select style={field} value={prioridad} onChange={e => setPrioridad(e.target.value as Prioridad)}>
+              <div className="field">
+                <label className="field-label" htmlFor="inc-prioridad">Prioridad</label>
+                <select id="inc-prioridad" className="field-input" value={prioridad} onChange={e => setPrioridad(e.target.value as Prioridad)}>
                   <option value="ALTA">Alta</option>
                   <option value="MEDIA">Media</option>
                   <option value="BAJA">Baja</option>
                 </select>
               </div>
-              <div>
-                <label style={label}>Notas internas</label>
-                <textarea style={{ ...field, minHeight: 64 }} value={notas} onChange={e => setNotas(e.target.value)}
+              <div className="field">
+                <label className="field-label" htmlFor="inc-notas">Notas internas</label>
+                <textarea id="inc-notas" className="field-input" rows={3} value={notas} onChange={e => setNotas(e.target.value)}
                   placeholder="Qué se revisó, con quién se habló…" />
               </div>
-              <div>
-                <label style={label}>Resolver</label>
-                <select style={field} value={accion} onChange={e => setAccion(e.target.value as AccionIncidencia | '')}>
+              <div className="field">
+                <label className="field-label" htmlFor="inc-accion">Resolver</label>
+                <select id="inc-accion" className="field-input" value={accion} onChange={e => setAccion(e.target.value as AccionIncidencia | '')}>
                   <option value="">Solo guardar, sin resolver</option>
                   {acciones.map(a => <option key={a} value={a}>{ACCION_LABEL[a]}</option>)}
                 </select>
@@ -292,13 +302,13 @@ function IncidenciaModal({ incidencia: i, onClose }: { incidencia: IncidenciaRow
               {i.notas_admin && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}><strong>Notas:</strong> {i.notas_admin}</p>}
             </div>
           )}
-          {error && <p style={{ margin: 0, fontSize: 12, color: 'var(--danger-ink, #A41F15)' }}>{error}</p>}
+          {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--danger-ink)' }}>{error}</p>}
         </div>
 
         <div className="modal-footer">
           <Button variant="outline" size="sm" style={{ marginRight: 'auto' }}
             onClick={() => exportarCaso(i.id_incidencia).catch(() => setError('No se pudo generar el expediente.'))}>
-            <Download size={13} /> EXPORTAR PDF
+            <Download size={13} /> Exportar PDF
           </Button>
           {i.id_solicitud != null && (
             <Button variant="outline" size="sm" onClick={() => setLiquidando(true)}>
@@ -308,7 +318,7 @@ function IncidenciaModal({ incidencia: i, onClose }: { incidencia: IncidenciaRow
           <Button variant="ghost" size="sm" onClick={onClose}>{abierta ? 'CANCELAR' : 'CERRAR'}</Button>
           {abierta && (
             <Button variant="primary" size="sm" loading={update.isPending} onClick={guardar}>
-              {accion ? 'GUARDAR Y RESOLVER' : 'GUARDAR'}
+              {accion ? 'Guardar y resolver' : 'Guardar'}
             </Button>
           )}
         </div>

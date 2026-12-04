@@ -108,9 +108,9 @@ export default function RecoverPasswordPage() {
 
   return (
     <AuthLayout
-      leftTitle={<>Recuperación de<br /><em>Acceso</em></>}
-      leftDescription="Restablece tus credenciales administrativas de forma segura mediante validación de un solo uso."
-      nodeLabel="SEGURIDAD DE CUENTA"
+      leftTitle={<>Recupera tu<br /><em>acceso</em></>}
+      leftDescription="Te enviamos un código de un solo uso a tu correo para que crees una contraseña nueva."
+      nodeLabel="Seguridad de la cuenta"
     >
       <Link to="/login" className="auth-back">
         <ArrowLeft size={13} /> VOLVER AL LOGIN
@@ -119,8 +119,8 @@ export default function RecoverPasswordPage() {
       {step === 'request' && (
         <>
           <div className="auth-form-header">
-            <h2 className="auth-form-title">Recuperar Acceso</h2>
-            <p className="auth-form-subtitle">IDENTIFICACIÓN DE OPERADOR</p>
+            <h2 className="auth-form-title">Recuperar acceso</h2>
+            <p className="auth-form-subtitle">Escribe el correo de tu cuenta.</p>
           </div>
 
           <form className="auth-form" onSubmit={handleRequest} noValidate style={{ marginTop: 20 }}>
@@ -146,7 +146,7 @@ export default function RecoverPasswordPage() {
             )}
 
             <Button type="submit" fullWidth loading={loading} size="lg">
-              ENVIAR CÓDIGO DE SEGURIDAD →
+              Enviar código
             </Button>
           </form>
         </>
@@ -155,11 +155,11 @@ export default function RecoverPasswordPage() {
       {step === 'reset' && (
         <>
           <div className="auth-form-header">
-            <h2 className="auth-form-title">Nueva Clave</h2>
-            <p className="auth-form-subtitle">VALIDACIÓN DE ACCESO PARA {email}</p>
+            <h2 className="auth-form-title">Nueva contraseña</h2>
+            <p className="auth-form-subtitle">Para {email}</p>
           </div>
 
-          <Badge variant="online" dot>{resetToken ? 'CÓDIGO VERIFICADO' : 'CÓDIGO DE 6 DÍGITOS ACTIVO'}</Badge>
+          <Badge variant="online" dot>{resetToken ? 'Código verificado' : 'Código de 6 dígitos enviado'}</Badge>
 
           {message && (
             <p className="auth-hint" style={{ marginTop: 12, color: 'var(--success)' }}>
@@ -234,7 +234,7 @@ export default function RecoverPasswordPage() {
             )}
 
             <Button type="submit" fullWidth loading={loading} size="lg">
-              RESTABLECER Y ACTIVAR CLAVE →
+              Guardar nueva contraseña
             </Button>
 
             <button
@@ -255,12 +255,12 @@ export default function RecoverPasswordPage() {
           <div className="auth-success-icon" style={{ margin: '0 auto 16px' }}>
             <CheckCircle size={36} color="var(--success)" />
           </div>
-          <h2 className="auth-form-title">¡Clave Restablecida!</h2>
+          <h2 className="auth-form-title">Contraseña actualizada</h2>
           <p className="auth-form-subtitle" style={{ margin: '8px 0 24px' }}>
             Tu contraseña se ha actualizado exitosamente. Todas las sesiones anteriores han sido revocadas por seguridad.
           </p>
           <Button fullWidth size="lg" onClick={() => navigate('/login', { replace: true })}>
-            INICIAR SESIÓN CON NUEVA CLAVE →
+            Iniciar sesión
           </Button>
         </div>
       )}

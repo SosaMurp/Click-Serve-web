@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { Download, X, Check } from 'lucide-react'
+import { Download } from 'lucide-react'
 import PageHeader from '@components/ui/PageHeader'
 import MetricStrip from '@components/ui/MetricStrip'
 import WithdrawalDetailModal from '@components/modals/WithdrawalDetailModal'
 import './finanzas.css'
 import { toast } from '@components/ui/Toaster'
 
-import { useWithdrawals, useApproveWithdrawal, useRejectWithdrawal, usePlatformSettings } from '../../hooks/useAdminQueries'
-import { useDashboardStats } from '@hooks/useDashboard'
+import { useWithdrawals, useApproveWithdrawal, useRejectWithdrawal } from '../../hooks/useAdminQueries'
 import type { SolicitudRetiroRow } from '../../types/api'
 
 const fmtMXN = (n: number) =>
@@ -21,9 +20,9 @@ function aRetiro(r: SolicitudRetiroRow) {
     motivoRechazo: r.motivo_rechazo,
     date: new Date(r.fecha_solicitud).toLocaleString(),
     name: `${r.nombre} ${r.apellido}`,
-    techId: `ID: #TEC-${r.id_usuario}`,
+    techId: `ID-${r.id_usuario}`,
     bank: r.banco || 'Desconocido',
-    // La CLABE llega enmascarada desde el servidor (RNF-09)
+    // Tesorería necesita la CLABE completa para depositar; solo el panel de administrador la recibe
     clabe: String(r.clabe || 'No especificada'),
     amount: `$${Number(r.monto).toFixed(2)}`
   }
@@ -49,11 +48,7 @@ export default function FinanzasPage() {
 
   // Datos de las tarjetas (independientes del filtro de la tabla)
   const pendientes = useWithdrawals('Pendiente')
-  const stats = useDashboardStats()
-  const settings = usePlatformSettings()
   const totalPendiente = (pendientes.data ?? []).reduce((acc, r) => acc + Number(r.monto || 0), 0)
-  const ingresosHoy = Number(stats.data?.ingresos_hoy ?? 0)
-  const comisionPct = Number(settings.data?.comision_porcentaje ?? 0)
 
   const WITHDRAWALS: Retiro[] = (retirosData || []).map(aRetiro)
 
@@ -101,37 +96,40 @@ export default function FinanzasPage() {
 
   return (
     <div className="fin-page fade-in">
-      <PageHeader title="Finanzas" sub="Retiros de técnicos e ingresos de la plataforma">
+      <PageHeader title="Pagos" sub="Retiros que piden los técnicos para cobrar su dinero">
         <button className="dash-export-btn" onClick={handleExportCSV}>
           <Download size={13} /> Exportar CSV
         </button>
-        <button className="fin-approve-batch" onClick={handleApproveBatch}
-          disabled={seleccionados.length === 0 || approveMutation.isPending}>
-          Aprobar seleccionados ({seleccionados.length})
-        </button>
+        {/* Solo aparece al marcar retiros: un botón deshabilitado no explica nada */}
+        {seleccionados.length > 0 && (
+          <button className="fin-approve-batch" onClick={handleApproveBatch} disabled={approveMutation.isPending}>
+            Autorizar {seleccionados.length} {seleccionados.length === 1 ? 'retiro' : 'retiros'}
+          </button>
+        )}
       </PageHeader>
 
-      <MetricStrip label="Resumen financiero" items={[
-        { id: 'pend', label: pendientes.isLoading ? 'Retiros por autorizar' : `Retiros por autorizar (${pendientes.data?.length ?? 0})`,
-          value: pendientes.isLoading ? '—' : fmtMXN(totalPendiente), tone: totalPendiente > 0 ? 'alert' : 'default' },
-        { id: 'hoy', label: 'Ingresos de hoy', value: stats.isLoading ? '—' : fmtMXN(ingresosHoy), tone: 'ok' },
-        { id: 'com', label: `Comisión de hoy (${comisionPct}%)`, value: stats.isLoading || settings.isLoading ? '—' : fmtMXN(ingresosHoy * comisionPct / 100) },
+      {/* Solo la cifra que pide una decisión aquí. Los ingresos se ven en Inicio.
+          Si la consulta falla se muestra "No disponible", nunca $0: un cero se leería como dato real */}
+      <MetricStrip label="Retiros por autorizar" items={[
+        { id: 'pend', label: pendientes.isSuccess ? `Retiros por autorizar (${pendientes.data.length})` : 'Retiros por autorizar',
+          value: pendientes.isLoading ? '—' : pendientes.isError ? 'No disponible' : fmtMXN(totalPendiente),
+          tone: pendientes.isSuccess && totalPendiente > 0 ? 'alert' : 'default' },
       ]} />
 
       {/* Queue */}
       <div className="dash-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="fin-queue-header">
-          <h2 className="dash-card-title" style={{ padding: '16px 20px 0' }}>Solicitudes de retiro</h2>
-          <div className="fin-filter-tabs">
-            <button className={`fin-filter-tab ${filter === 'todos' ? 'active' : ''}`} onClick={() => setFilter('todos')}>Todos</button>
-            <button className={`fin-filter-tab ${filter === 'pendientes' ? 'active' : ''}`} onClick={() => setFilter('pendientes')}>Pendientes</button>
+          <h2 className="dash-card-title">Solicitudes de retiro</h2>
+          <div className="fin-filter-tabs" role="tablist" aria-label="Filtrar retiros">
+            <button type="button" role="tab" aria-selected={filter === 'pendientes'} className={`fin-filter-tab ${filter === 'pendientes' ? 'active' : ''}`} onClick={() => setFilter('pendientes')}>Por autorizar</button>
+            <button type="button" role="tab" aria-selected={filter === 'todos'} className={`fin-filter-tab ${filter === 'todos' ? 'active' : ''}`} onClick={() => setFilter('todos')}>Todos</button>
           </div>
         </div>
 
         {isLoading ? (
-           <div style={{ padding: '2rem', textAlign: 'center' }}>Cargando solicitudes...</div>
+           <div role="status" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-mid)' }}>Cargando solicitudes…</div>
         ) : isError ? (
-           <div style={{ padding: '2rem', textAlign: 'center', color: 'red' }}>Error al cargar los retiros</div>
+           <div role="alert" style={{ padding: '2rem', textAlign: 'center', color: 'var(--danger-ink)' }}>No se pudieron cargar los retiros. Revisa tu conexión y vuelve a abrir la sección.</div>
         ) : (
           <div className="table-scroll"><table className="dash-table fin-table">
             <thead>
@@ -142,16 +140,16 @@ export default function FinanzasPage() {
                       checked={todosMarcados} onChange={toggleAll} />
                   )}
                 </th>
-                <th>SOLICITUD / FECHA</th>
-                <th>TÉCNICO</th>
-                <th>DESTINO BANCARIO</th>
-                <th>MONTO A TRANSFERIR</th>
-                <th>ACCIÓN</th>
+                <th>Solicitud / fecha</th>
+                <th>Técnico</th>
+                <th>Destino bancario</th>
+                <th>Monto a transferir</th>
+                <th>Acción</th>
               </tr>
             </thead>
             <tbody>
               {WITHDRAWALS.length === 0 && (
-                <tr><td colSpan={6} style={{textAlign: 'center', padding: '1rem'}}>{filter === 'pendientes' ? 'No hay retiros pendientes' : 'Todavía no hay retiros'}</td></tr>
+                <tr><td colSpan={6} className="table-empty">{filter === 'pendientes' ? 'No hay retiros pendientes' : 'Todavía no hay retiros'}</td></tr>
               )}
               {WITHDRAWALS.map(row => (
                 <tr key={row.realId} className={selected.has(row.realId) ? 'fin-row--selected' : ''}>
@@ -184,14 +182,9 @@ export default function FinanzasPage() {
                   <td><p className="fin-amount">{row.amount}</p></td>
                   <td>
                     {row.estado === 'Pendiente' ? (
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="fin-btn-deny" onClick={() => handleOpenDetail(row)}>
-                          <X size={11} /> DENEGAR
-                        </button>
-                        <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
-                          <Check size={11} /> AUTORIZAR
-                        </button>
-                      </div>
+                      <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
+                        Revisar
+                      </button>
                     ) : (
                       <button className="fin-btn-approve" onClick={() => handleOpenDetail(row)}>
                         {row.estado === 'Aprobado' ? 'AUTORIZADO' : 'RECHAZADO'}

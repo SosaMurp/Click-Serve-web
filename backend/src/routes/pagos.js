@@ -181,7 +181,7 @@ router.post('/api/billetera/retiro', auth, requireRole(ROL.TECNICO), idempotent(
       `INSERT INTO transacciones (id_billetera, monto, tipo, estado, folio, concepto, clabe_destino, banco_destino)
        VALUES ($1, $2::numeric, 'RETIRO', 'EN_PROCESO', $3, 'RETIRO', $4, $5)
        RETURNING id_transaccion, folio, tipo, concepto, monto, estado, fecha`,
-      [w.id_billetera, monto, S.folio('TRX'), maskClabe(w.clabe_interbancaria), w.banco || bankFromClabe(w.clabe_interbancaria)]
+      [w.id_billetera, monto, S.folio('TRX'), onlyDigits(w.clabe_interbancaria), w.banco || bankFromClabe(w.clabe_interbancaria)]
     );
     return rows[0];
   });
@@ -229,7 +229,7 @@ router.get('/api/billetera/movimientos/:id', auth, requireRole(ROL.TECNICO), asy
       estado: t.estado,
       fecha: t.fecha,
       beneficiario: `${t.nombre} ${t.apellido}`,
-      cuenta_destino: t.clabe_destino,
+      cuenta_destino: maskClabe(t.clabe_destino),
       banco_destino: t.banco_destino,
       folio_solicitud: t.folio_solicitud,
       categoria_nombre: t.categoria_nombre,

@@ -3,7 +3,7 @@ const { hashPassword, verifyPassword } = require('../lib/passwords');
 const { getPool, withTransaction } = require('../db/pool');
 const { auth } = require('../middleware/auth');
 const { ROL, requireRole } = require('../middleware/roles');
-const { fail, HttpError } = require('../lib/http');
+const { fail, HttpError, limitar } = require('../lib/http');
 const { audit } = require('../lib/audit');
 const { sanitizeText } = require('../lib/sanitize');
 const { isStrongPassword, isEmail, normalizeEmail, normalizePhoneMx, normalizePersonName } = require('../lib/validators');
@@ -309,8 +309,8 @@ router.get('/api/admin/servicios', ...adminOnly, async (req, res) => {
 
 // ───────────────────────── Servicios (buscador y detalle del panel) ─────────────────────────
 router.get('/api/admin/solicitudes', ...adminOnly, async (_req, res) => {
-  const { rows } = await db().query(`${SERVICIO_SELECT} ORDER BY s.fecha_creacion DESC LIMIT 500`);
-  res.json({ servicios: rows });
+  const { rows } = await db().query(`${SERVICIO_SELECT} ORDER BY s.fecha_creacion DESC LIMIT 501`);
+  res.json({ servicios: limitar(res, rows, 500) });
 });
 
 router.get('/api/admin/solicitudes/:id', ...adminOnly, async (req, res) => {
@@ -418,10 +418,10 @@ router.get('/api/admin/users', ...adminOnly, async (req, res) => {
      FROM usuarios u
      WHERE ${where.join(' AND ')}
      ORDER BY u.id_usuario DESC
-     LIMIT 1000`,
+     LIMIT 1001`,
     params
   );
-  res.json(rows);
+  res.json(limitar(res, rows, 1000));
 });
 
 // RF-26: alta de coadministrador por un administrador (el registro público no crea administradores).
@@ -501,9 +501,21 @@ router.get('/api/admin/users/:id/export', ...adminOnly, async (req, res) => {
   });
 });
 
+// Verdadero si la cuenta es administrador activo y no queda otro administrador activo: el panel se quedaría sin nadie.
+async function esUltimoAdmin(id) {
+  const { rows } = await db().query(
+    `SELECT EXISTS (SELECT 1 FROM usuarios WHERE id_usuario = $1 AND id_rol = 3) AS es_admin,
+            EXISTS (SELECT 1 FROM usuarios WHERE id_rol = 3 AND id_usuario <> $1 AND anonimizado = false
+                    AND UPPER(estado_cuenta) IN ('ACTIVO', 'APROBADO')) AS hay_otro`,
+    [id]
+  );
+  return rows[0].es_admin && !rows[0].hay_otro;
+}
+
 // RF-32: suspensión inmediata (cierra todas las sesiones; la app ya no deja iniciar sesión).
 router.post('/api/admin/users/:id/suspend', ...adminOnly, async (req, res) => {
   if (Number(req.params.id) === req.user.id_usuario) return fail(res, 409, 'SELF_ACTION', 'No puedes suspender tu propia cuenta.');
+  if (await esUltimoAdmin(req.params.id)) return fail(res, 409, 'LAST_ADMIN', 'Es el único administrador activo; no se puede suspender.');
   const { rows } = await db().query(
     `UPDATE usuarios SET estado_cuenta = 'SUSPENDIDO', disponible = false WHERE id_usuario = $1 AND anonimizado = false RETURNING id_usuario`,
     [req.params.id]
@@ -538,6 +550,7 @@ router.delete('/api/admin/users/:id', ...adminOnly, async (req, res) => {
   }
   const exists = (await db().query('SELECT 1 FROM usuarios WHERE id_usuario = $1 AND anonimizado = false', [id])).rowCount;
   if (!exists) return fail(res, 404, 'NOT_FOUND', 'Usuario no encontrado.');
+  if (await esUltimoAdmin(id)) return fail(res, 409, 'LAST_ADMIN', 'Es el único administrador activo; no se puede eliminar.');
   const blocker = await deletionBlocker(id);
   if (blocker) return fail(res, 409, blocker.code, blocker.message);
   await anonymizeUser(id);

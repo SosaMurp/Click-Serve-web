@@ -2,8 +2,6 @@ import { useState } from 'react'
 import { X, FileText, Download, Calendar, CheckSquare } from 'lucide-react'
 import { Button } from '@components/ui'
 import api from '../../api/axios'
-import { abrirImprimible, tablaHtml } from '../../utils/printable'
-import './modals.css'
 
 interface ReportGeneratorModalProps {
   isOpen: boolean
@@ -25,8 +23,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
   if (!isOpen) return null
 
-  // RF-95/96: el servidor arma el archivo con los datos reales (CSV por partes, Excel con una hoja por
-  // dimensión). El PDF se genera con la impresión del navegador a partir de los mismos datos.
+  // RF-95/96: el servidor arma el archivo (CSV por partes, Excel con una hoja por dimensión o PDF) con los datos reales.
   const handleGenerate = async () => {
     setError('')
     const dims = Object.entries(dimensions).filter(([, v]) => v).map(([k]) => k)
@@ -35,21 +32,14 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
     const params = { alcance: timeframe, dimensiones: dims.join(','), desde: desde || undefined, hasta: hasta || undefined }
     setLoading(true)
     try {
-      if (format === 'pdf') {
-        const { data } = await api.get<{ alcance: string; generado: string; hojas: { hoja: string; columnas: string[]; filas: unknown[][] }[] }>(
-          '/admin/reportes', { params: { ...params, formato: 'json' } })
-        abrirImprimible('Reporte de operación', `${data.alcance} · generado ${new Date(data.generado).toLocaleString('es-MX')}`,
-          data.hojas.map(h => `<h2>${h.hoja} (${h.filas.length})</h2>${tablaHtml(h.columnas, h.filas)}`).join(''))
-      } else {
-        const res = await api.get<Blob>('/admin/reportes', { params: { ...params, formato: format }, responseType: 'blob', timeout: 60000 })
-        const nombre = /filename="([^"]+)"/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `Reporte_ClickServe.${format}`
-        const url = URL.createObjectURL(res.data)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = nombre
-        link.click()
-        URL.revokeObjectURL(url)
-      }
+      const res = await api.get<Blob>('/admin/reportes', { params: { ...params, formato: format }, responseType: 'blob', timeout: 60000 })
+      const nombre = /filename="([^"]+)"/.exec(String(res.headers['content-disposition'] ?? ''))?.[1] ?? `Reporte_ClickServe.${format}`
+      const url = URL.createObjectURL(res.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = nombre
+      link.click()
+      URL.revokeObjectURL(url)
       onClose()
     } catch {
       setError('No se pudo generar el reporte. Revisa el rango de fechas e intenta de nuevo.')
@@ -64,7 +54,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
         <div className="modal-header">
           <div className="modal-title-wrap">
             <h3 className="modal-title">Configuración de Reportes</h3>
-            <p className="modal-subtitle">EXPORTACIÓN DE DATOS DEL NODO</p>
+            <p className="modal-subtitle">Descarga los datos del periodo en un archivo</p>
           </div>
           <button className="modal-close-btn" onClick={onClose}>
             <X size={18} />
@@ -74,7 +64,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
         <div className="modal-body" style={{ gap: 16 }}>
           {/* Alcance Temporal (RF-95) */}
           <div>
-            <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Alcance Temporal del Archivo
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -89,9 +79,9 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
                   onClick={() => setTimeframe(t.id)}
                   style={{
                     padding: '8px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600,
-                    border: '1px solid', borderColor: timeframe === t.id ? 'var(--accent-dim)' : '#CDD3E0',
-                    background: timeframe === t.id ? '#E8EBF2' : '#fff',
-                    color: timeframe === t.id ? '#0C1C40' : '#4B5563', cursor: 'pointer'
+                    border: '1px solid', borderColor: timeframe === t.id ? 'var(--accent-dim)' : 'var(--border-strong)',
+                    background: timeframe === t.id ? 'var(--info-soft)' : 'var(--surface, #fff)',
+                    color: timeframe === t.id ? 'var(--text-dark)' : 'var(--text-mid)', cursor: 'pointer'
                   }}
                 >
                   {t.label}
@@ -109,11 +99,11 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
           {/* Dimensiones de Datos (RF-95) */}
           <div>
-            <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Dimensiones de Datos a Incluir
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: '#F7F8F9', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: 'var(--bg-sunk)', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={dimensions.servicios}
@@ -121,7 +111,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
                 />
                 Dimensiones de Servicios y Operaciones
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: '#F7F8F9', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: 'var(--bg-sunk)', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={dimensions.finanzas}
@@ -129,7 +119,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
                 />
                 Dimensiones Financieras y Retiros
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: '#F7F8F9', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, background: 'var(--bg-sunk)', padding: 8, borderRadius: 6, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={dimensions.identidad}
@@ -142,7 +132,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
 
           {/* Formato de Descarga (RF-96) */}
           <div>
-            <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
+            <label style={{ fontSize: 13, fontWeight: 550, color: 'var(--text-mid)', display: 'block', marginBottom: 6 }}>
               Formato de Entrega
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -151,10 +141,10 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
                   key={fmt}
                   onClick={() => setFormat(fmt)}
                   style={{
-                    padding: '8px', borderRadius: 6, fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
-                    border: '1px solid', borderColor: format === fmt ? 'var(--text-dark)' : '#CDD3E0',
-                    background: format === fmt ? 'var(--text-dark)' : '#fff',
-                    color: format === fmt ? '#fff' : '#4B5563', cursor: 'pointer'
+                    padding: '8px', borderRadius: 6, fontSize: 13, fontWeight: 550,
+                    border: '1px solid', borderColor: format === fmt ? 'var(--text-dark)' : 'var(--border-strong)',
+                    background: format === fmt ? 'var(--fill-dark, var(--text-dark))' : 'var(--surface, #fff)',
+                    color: format === fmt ? '#fff' : 'var(--text-mid)', cursor: 'pointer'
                   }}
                 >
                   .{fmt}
@@ -167,7 +157,7 @@ export default function ReportGeneratorModal({ isOpen, onClose }: ReportGenerato
         <div className="modal-footer">
           {error && <p style={{ margin: 0, fontSize: 12, color: 'var(--danger-ink)', flex: 1 }}>{error}</p>}
           <Button variant="outline" onClick={onClose}>
-            CANCELAR
+            Cancelar
           </Button>
           <Button variant="primary" loading={loading} onClick={handleGenerate}>
             <Download size={13} /> GENERAR Y DESCARGAR

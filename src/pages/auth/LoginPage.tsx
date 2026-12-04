@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, User } from 'lucide-react'
 import AuthLayout from '@components/layout/AuthLayout'
 import { Button, Input } from '@components/ui'
@@ -63,12 +63,12 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      leftTitle={<>Gestión Centralizada<br /><em>Lázaro Cárdenas</em></>}
-      leftDescription="Acceso seguro al panel de control. Monitoreo en tiempo real de técnicos, validaciones de identidad y servicios activos."
+      leftTitle={<>Operación de servicios<br /><em>en Lázaro Cárdenas</em></>}
+      leftDescription="Valida técnicos, sigue los servicios en curso y autoriza pagos desde un solo lugar."
     >
       <div className="auth-form-header">
-        <h2 className="auth-form-title">Bienvenido de nuevo</h2>
-        <p className="auth-form-subtitle">AUTENTICACIÓN REQUERIDA</p>
+        <h2 className="auth-form-title">Inicia sesión</h2>
+        <p className="auth-form-subtitle">Entra con tu cuenta de administrador.</p>
       </div>
 
       {aviso && (
@@ -77,9 +77,9 @@ export default function LoginPage() {
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <Input
-          label="ID de Operador o Correo"
+          label="Correo"
           type="email"
-          placeholder="admin.lzc@clickserve.com"
+          placeholder="nombre@clickserve.com"
           value={email}
           onChange={e => { setEmail(e.target.value); setError('') }}
           iconRight={<User size={15} />}
@@ -89,7 +89,7 @@ export default function LoginPage() {
 
         <div className="field">
           <div className="field-row-label">
-            <label className="field-label" htmlFor="login-password">Clave de Acceso</label>
+            <label className="field-label" htmlFor="login-password">Contraseña</label>
             <button
               type="button"
               className="auth-forgot"
@@ -103,7 +103,7 @@ export default function LoginPage() {
               id="login-password"
               className="field-input pr-icon"
               type={showPass ? 'text' : 'password'}
-              placeholder="••••••••••••"
+              placeholder="Tu contraseña"
               value={password}
               onChange={e => { setPassword(e.target.value); setError('') }}
               required
@@ -118,23 +118,17 @@ export default function LoginPage() {
 
         {error && (
           <div className="auth-error-box">
-            <span>⚠</span> {error}
+            {error}
           </div>
         )}
 
         <Button type="submit" fullWidth loading={loading} size="lg">
-          AUTENTICAR EN EL SISTEMA →
+          Iniciar sesión
         </Button>
       </form>
 
-      <div className="auth-divider">
-        <p className="auth-hint">¿Eres un nuevo operador asignado a esta zona?</p>
-        <Link to="/register">
-          <Button variant="outline" fullWidth size="md">
-            ⊕ &nbsp;SOLICITAR REGISTRO DE ACCESO
-          </Button>
-        </Link>
-      </div>
+      {/* Las cuentas solo las crea un administrador: no hay registro propio al que mandar a nadie */}
+      <p className="auth-divider auth-hint">¿No tienes cuenta? Pídele a un administrador que te dé de alta.</p>
     </AuthLayout>
   )
 }

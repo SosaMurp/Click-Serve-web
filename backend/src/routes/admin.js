@@ -2,9 +2,10 @@ const express = require('express');
 const { getPool, withTransaction } = require('../db/pool');
 const { auth } = require('../middleware/auth');
 const { ROL, requireRole } = require('../middleware/roles');
-const { fail, HttpError } = require('../lib/http');
+const { fail, HttpError, limitar } = require('../lib/http');
 const { audit } = require('../lib/audit');
 const { sanitizeText } = require('../lib/sanitize');
+const { maskClabe } = require('../lib/validators');
 const { signFileUrl } = require('../lib/files');
 const realtime = require('../lib/realtime');
 const { sendPush } = require('../lib/push');
@@ -44,9 +45,9 @@ router.get('/api/admin/tecnicos', ...adminOnly, async (req, res) => {
      FROM usuarios u
      WHERE u.id_rol = 2 AND u.anonimizado = false AND ${filtro}
      ORDER BY u.fecha_registro DESC
-     LIMIT 500`
+     LIMIT 501`
   );
-  res.json({ tecnicos: rows });
+  res.json({ tecnicos: limitar(res, rows, 500) });
 });
 
 // Expediente completo: datos, documentos con URL firmada de 5 min (RNF-26), especialidades y métricas.
@@ -173,17 +174,35 @@ router.get('/api/admin/retiros', ...adminOnly, async (req, res) => {
   if (estado && !ESTADOS_RETIRO.includes(estado)) return fail(res, 400, 'VALIDATION_ERROR', 'Estado no válido.', { field: 'estado' });
   const { rows } = await db().query(
     `SELECT t.id_transaccion, t.folio, t.monto, t.estado, t.fecha, t.fecha_procesado, t.motivo_rechazo,
-            t.clabe_destino, t.banco_destino,
+            -- Los retiros anteriores se guardaron enmascarados: se usa la cuenta actual de la billetera.
+            CASE WHEN t.clabe_destino ~ '^[0-9]{18}$' THEN t.clabe_destino ELSE b.clabe_interbancaria END AS clabe_destino,
+            t.banco_destino,
             u.id_usuario, u.nombre, u.apellido, u.correo, u.telefono
      FROM transacciones t
      JOIN billetera_tecnico b ON b.id_billetera = t.id_billetera
      JOIN usuarios u ON u.id_usuario = b.id_usuario
      WHERE t.tipo = 'RETIRO' AND ($1::text = '' OR t.estado = $1)
      ORDER BY (t.estado = 'EN_PROCESO') DESC, t.fecha DESC
-     LIMIT 500`,
+     LIMIT 501`,
     [estado]
   );
-  res.json({ retiros: rows });
+  // RNF-09: en los listados la CLABE sale enmascarada; la completa se pide aparte (y queda en auditoría).
+  res.json({ retiros: limitar(res, rows, 500).map((r) => ({ ...r, clabe_destino: maskClabe(r.clabe_destino) })) });
+});
+
+// Tesorería necesita la cuenta completa solo en el momento de depositar un retiro pendiente.
+router.get('/api/admin/retiros/:id/cuenta', ...adminOnly, async (req, res) => {
+  const row = (await db().query(
+    `SELECT t.id_transaccion, t.folio, t.estado, t.banco_destino,
+            CASE WHEN t.clabe_destino ~ '^[0-9]{18}$' THEN t.clabe_destino ELSE b.clabe_interbancaria END AS clabe
+     FROM transacciones t JOIN billetera_tecnico b ON b.id_billetera = t.id_billetera
+     WHERE t.id_transaccion = $1 AND t.tipo = 'RETIRO'`,
+    [req.params.id]
+  )).rows[0];
+  if (!row) return fail(res, 404, 'NOT_FOUND', 'Retiro no encontrado.');
+  if (row.estado !== 'EN_PROCESO') return fail(res, 409, 'INVALID_STATE', 'Este retiro ya fue procesado.');
+  audit(req, 'CLABE_CONSULTADA', 'transaccion', row.id_transaccion, { folio: row.folio });
+  res.json({ clabe: row.clabe, banco: row.banco_destino });
 });
 
 async function lockRetiro(tx, id) {

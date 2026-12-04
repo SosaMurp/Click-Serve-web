@@ -41,23 +41,23 @@ export default function TicketsPanel() {
         <div className="table-scroll"><table className="dash-table sop-table">
           <thead>
             <tr>
-              <th>FOLIO / ACTUALIZADO</th>
-              <th>PERSONA</th>
-              <th>ASUNTO / ÚLTIMO MENSAJE</th>
-              <th>ESTADO</th>
-              <th>PRIORIDAD</th>
+              <th>Folio / actualizado</th>
+              <th>Persona</th>
+              <th>Asunto / último mensaje</th>
+              <th>Estado</th>
+              <th>Prioridad</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="sop-empty">Cargando tickets…</td></tr>}
+            {isLoading && <tr><td colSpan={6} className="sop-empty table-empty">Cargando tickets…</td></tr>}
             {isError && (
-              <tr><td colSpan={6} className="sop-empty">
-                No se pudieron cargar los tickets. <button className="sop-view-btn" onClick={() => refetch()}>REINTENTAR</button>
+              <tr><td colSpan={6} className="sop-empty table-empty">
+                No se pudieron cargar los tickets. <button className="sop-view-btn" onClick={() => refetch()}>Reintentar</button>
               </td></tr>
             )}
             {data && data.length === 0 && (
-              <tr><td colSpan={6} className="sop-empty">{vista === 'ACTIVOS' ? 'No hay tickets pendientes.' : 'Todavía no hay tickets cerrados.'}</td></tr>
+              <tr><td colSpan={6} className="sop-empty table-empty">{vista === 'ACTIVOS' ? 'No hay tickets pendientes.' : 'Todavía no hay tickets cerrados.'}</td></tr>
             )}
             {data?.map(t => (
               <tr key={t.id_ticket}>
@@ -151,7 +151,7 @@ function TicketChat({ id, onClose }: { id: number; onClose: () => void }) {
               </Button>
             ) : (
               <Button size="sm" variant="outline" loading={actualizar.isPending} onClick={() => cambiar({ estado: 'CERRADO' })}>
-                <Lock size={13} /> CERRAR CASO
+                <Lock size={13} /> Cerrar caso
               </Button>
             )}
           </div>
@@ -162,7 +162,7 @@ function TicketChat({ id, onClose }: { id: number; onClose: () => void }) {
           {data?.mensajes.map(m => (
             <div key={m.id_mensaje} style={{ alignSelf: m.es_asesor ? 'flex-end' : 'flex-start', maxWidth: '75%' }}>
               <div style={{
-                background: m.es_asesor ? 'var(--navy)' : '#fff', color: m.es_asesor ? '#fff' : 'var(--text-dark)',
+                background: m.es_asesor ? 'var(--navy)' : 'var(--surface, #fff)', color: m.es_asesor ? '#fff' : 'var(--text-dark)',
                 border: m.es_asesor ? 'none' : '1px solid var(--border-light)', borderRadius: 12, padding: '10px 12px', fontSize: 14, whiteSpace: 'pre-wrap',
               }}>
                 {m.mensaje}
@@ -173,7 +173,7 @@ function TicketChat({ id, onClose }: { id: number; onClose: () => void }) {
                   </a>
                 )}
               </div>
-              <p style={{ margin: '2px 4px 0', fontSize: 11, color: 'var(--text-muted)', textAlign: m.es_asesor ? 'right' : 'left' }}>
+              <p style={{ margin: '2px 4px 0', fontSize: 12, color: 'var(--text-muted)', textAlign: m.es_asesor ? 'right' : 'left' }}>
                 {m.es_asesor ? (m.id_emisor ? 'Soporte' : 'Respuesta automática') : `${t?.nombre ?? ''}`} · {fecha(m.fecha_envio)}
               </p>
             </div>
@@ -187,7 +187,7 @@ function TicketChat({ id, onClose }: { id: number; onClose: () => void }) {
             placeholder={cerrado ? 'El caso está cerrado; reábrelo para responder.' : 'Escribe la respuesta para la persona…'}
             disabled={cerrado} maxLength={2000} />
           <Button type="submit" variant="primary" size="sm" loading={responder.isPending} disabled={cerrado || !texto.trim()}>
-            <Send size={13} /> ENVIAR
+            <Send size={13} /> Enviar
           </Button>
         </form>
       </div>
