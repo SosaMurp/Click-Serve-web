@@ -286,3 +286,64 @@ export interface UpdateSettingsPayload {
   modoMantenimiento?: boolean
   mensajeMantenimiento?: string
 }
+
+// ── Especialidades que revisa el administrador ──
+
+/** Especialidad del catálogo que un técnico registró con su comprobante (título, certificado o diplomado). */
+export interface EspecialidadRevision {
+  id_especialidad: number
+  categoria: string | null
+  nombre: string
+  estado: 'EN_REVISION' | 'VERIFICADO' | 'RECHAZADA'
+  activa: boolean
+  fecha_creacion: string
+  fecha_revision: string | null
+  motivo_rechazo: string | null
+  comprobante_url: string | null
+  id_usuario: number
+  tecnico_nombre: string
+  tecnico_apellido: string
+  tecnico_correo: string
+}
+
+/** Especialidad que no está en el catálogo y que el técnico pidió dar de alta. */
+export interface SolicitudEspecialidadRow {
+  id_solicitud_esp: number
+  nombre: string
+  descripcion: string | null
+  estado: 'EN_REVISION' | 'APROBADA' | 'RECHAZADA'
+  motivo_rechazo: string | null
+  codigo_categoria: string | null
+  fecha_creacion: string
+  fecha_revision: string | null
+  comprobante_url: string | null
+  id_usuario: number
+  tecnico_nombre: string
+  tecnico_apellido: string
+  tecnico_correo: string
+}
+
+export interface RevisarSolicitudEspecialidadPayload {
+  decision: 'APROBAR' | 'RECHAZAR'
+  motivo?: string
+  nombre?: string
+  precio_min?: number | string
+  precio_max?: number | string
+}
+
+/** Pago en custodia. Los de REEMBOLSO_PENDIENTE se devuelven en la pasarela y aquí se asientan. */
+export interface CustodiaRow {
+  id_custodia: number
+  id_solicitud: number
+  folio: string
+  monto: number | string
+  modo: string | null
+  referencia: string | null
+  estado: 'RETENIDO' | 'LIBERADO' | 'REEMBOLSO_PENDIENTE' | 'REEMBOLSADO'
+  referencia_reembolso: string | null
+  fecha_cobro: string
+  fecha_cierre: string | null
+  id_cliente: number
+  cliente_nombre: string
+  cliente_apellido: string
+}

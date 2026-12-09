@@ -81,6 +81,10 @@ export interface Pendientes {
   retiros: number
   incidencias: number
   tickets: number
+  /** Especialidades del catálogo con comprobante por revisar + especialidades nuevas que pidieron los técnicos */
+  especialidades?: number
+  /** Pagos en custodia que hay que devolver al cliente */
+  reembolsos?: number
 }
 
 // ── Distribucion de servicios por especialidad (pie/donut) ────────────────────

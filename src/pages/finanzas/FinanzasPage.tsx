@@ -7,6 +7,7 @@ import './finanzas.css'
 import { toast } from '@components/ui/Toaster'
 
 import { useWithdrawals, useApproveWithdrawal, useRejectWithdrawal } from '../../hooks/useAdminQueries'
+import ReembolsosPendientes from './ReembolsosPendientes'
 import type { SolicitudRetiroRow } from '../../types/api'
 
 const fmtMXN = (n: number) =>
@@ -197,6 +198,8 @@ export default function FinanzasPage() {
           </table></div>
         )}
       </div>
+
+      <ReembolsosPendientes />
 
       {/* Modal */}
       <WithdrawalDetailModal

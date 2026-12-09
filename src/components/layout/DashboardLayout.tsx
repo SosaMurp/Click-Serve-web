@@ -22,16 +22,16 @@ import '@pages/finanzas/finanzas.css'
 import '@pages/configuracion/configuracion.css'
 import '@pages/soporte/soporte.css'
 
-type Pend = { validaciones?: number; retiros?: number; incidencias?: number; tickets?: number } | undefined
+type Pend = { validaciones?: number; retiros?: number; incidencias?: number; tickets?: number; especialidades?: number; reembolsos?: number } | undefined
 type NavItem = { to: string; icon: typeof Home; label: string; pendientes?: (p: Pend) => number; quePendiente?: string }
 
 // Un solo nivel, sin grupos. El número junto a cada sección es lo que espera una decisión ahí.
 const NAV: NavItem[] = [
   { to: '/dashboard', icon: Home,          label: 'Inicio' },
   { to: '/servicios', icon: ClipboardList, label: 'Servicios' },
-  { to: '/tecnicos',  icon: Wrench,        label: 'Técnicos', pendientes: p => p?.validaciones ?? 0, quePendiente: 'por aprobar' },
+  { to: '/tecnicos',  icon: Wrench,        label: 'Técnicos', pendientes: p => (p?.validaciones ?? 0) + (p?.especialidades ?? 0), quePendiente: 'por aprobar' },
   { to: '/clientes',  icon: Users,         label: 'Clientes' },
-  { to: '/pagos',     icon: Wallet,        label: 'Pagos',    pendientes: p => p?.retiros ?? 0, quePendiente: 'retiros por autorizar' },
+  { to: '/pagos',     icon: Wallet,        label: 'Pagos',    pendientes: p => (p?.retiros ?? 0) + (p?.reembolsos ?? 0), quePendiente: 'retiros o reembolsos pendientes' },
   { to: '/soporte',   icon: MessageSquare, label: 'Soporte',  pendientes: p => (p?.incidencias ?? 0) + (p?.tickets ?? 0), quePendiente: 'sin atender' },
 ]
 const CONFIG: NavItem = { to: '/configuracion', icon: Settings, label: 'Configuración' }

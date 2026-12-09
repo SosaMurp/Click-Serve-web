@@ -169,7 +169,9 @@ export default function DashboardPage() {
   const pend = pendientes.data
   const porAtender = [
     { id: "validaciones", label: "Técnicos por aprobar", n: pend?.validaciones ?? 0, to: "/tecnicos?vista=por-aprobar" },
+    { id: "especialidades", label: "Especialidades por revisar", n: pend?.especialidades ?? 0, to: "/tecnicos?vista=especialidades" },
     { id: "retiros", label: "Retiros por autorizar", n: pend?.retiros ?? 0, to: "/pagos" },
+    { id: "reembolsos", label: "Reembolsos por hacer", n: pend?.reembolsos ?? 0, to: "/pagos" },
     { id: "incidencias", label: "Problemas sin resolver", n: pend?.incidencias ?? 0, to: "/soporte" },
     { id: "tickets", label: "Mensajes sin responder", n: pend?.tickets ?? 0, to: "/soporte", state: { seccion: "tickets" } },
   ].filter(p => p.n > 0)

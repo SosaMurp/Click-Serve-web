@@ -21,6 +21,10 @@ import type {
   TicketRow,
   TicketDetalle,
   TicketMensaje,
+  EspecialidadRevision,
+  SolicitudEspecialidadRow,
+  RevisarSolicitudEspecialidadPayload,
+  CustodiaRow,
 } from '../types/api'
 
 // Todo se lee del backend único (backend/): los mismos datos que generan clientes y técnicos en la app.
@@ -369,6 +373,92 @@ export function useActualizarTicket() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-ticket-mensajes'] })
       qc.invalidateQueries({ queryKey: ['admin-tickets'] })
+    },
+  })
+}
+
+// ── ESPECIALIDADES (las que registran los técnicos en la app y las nuevas que piden dar de alta) ──
+// Lo que se decide aquí le llega al técnico al momento (aviso en la app y notificación push).
+
+const refrescarPendientes = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ queryKey: ['dashboard', 'pendientes'] })
+
+export function useEspecialidadesRevision(estado: EspecialidadRevision['estado'] = 'EN_REVISION') {
+  return useQuery({
+    queryKey: ['admin-especialidades', estado],
+    queryFn: async () => {
+      const { data } = await api.get<{ especialidades: EspecialidadRevision[] }>('/admin/especialidades', { params: { estado } })
+      return data.especialidades
+    },
+    refetchInterval: sondeo(30_000),
+  })
+}
+
+export function useRevisarEspecialidad() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, decision, motivo }: { id: number; decision: 'APROBAR' | 'RECHAZAR'; motivo?: string }) => {
+      const { data } = await api.patch<{ mensaje: string }>(`/admin/especialidades/${id}`, { decision, motivo })
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-especialidades'] })
+      qc.invalidateQueries({ queryKey: ['admin-expediente'] })
+      refrescarPendientes(qc)
+    },
+  })
+}
+
+export function useSolicitudesEspecialidad(estado: SolicitudEspecialidadRow['estado'] = 'EN_REVISION') {
+  return useQuery({
+    queryKey: ['admin-solicitudes-especialidad', estado],
+    queryFn: async () => {
+      const { data } = await api.get<{ solicitudes: SolicitudEspecialidadRow[] }>('/admin/solicitudes-especialidad', { params: { estado } })
+      return data.solicitudes
+    },
+    refetchInterval: sondeo(30_000),
+  })
+}
+
+export function useRevisarSolicitudEspecialidad() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: number; payload: RevisarSolicitudEspecialidadPayload }) => {
+      const { data } = await api.patch<{ mensaje: string; codigo: string | null }>(`/admin/solicitudes-especialidad/${id}`, payload)
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-solicitudes-especialidad'] })
+      qc.invalidateQueries({ queryKey: ['admin-expediente'] })
+      qc.invalidateQueries({ queryKey: ['categorias'] })
+      refrescarPendientes(qc)
+    },
+  })
+}
+
+// ── REEMBOLSOS DE PAGOS EN CUSTODIA ──
+// La devolución se hace en la pasarela de pagos; aquí se registra su referencia y el cliente recibe el aviso.
+
+export function useCustodias(estado: CustodiaRow['estado'] = 'REEMBOLSO_PENDIENTE') {
+  return useQuery({
+    queryKey: ['admin-custodias', estado],
+    queryFn: async () => {
+      const { data } = await api.get<{ custodias: CustodiaRow[] }>('/admin/custodias', { params: { estado } })
+      return data.custodias
+    },
+    refetchInterval: sondeo(60_000),
+  })
+}
+
+export function useMarcarReembolsada() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, referencia }: { id: number; referencia: string }) => {
+      const { data } = await api.patch<{ mensaje: string }>(`/admin/custodias/${id}/reembolsada`, { referencia })
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-custodias'] })
+      refrescarPendientes(qc)
     },
   })
 }
