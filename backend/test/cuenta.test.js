@@ -352,3 +352,48 @@ test('teléfono: código por SMS, verificación y se reinicia al cambiar el núm
   me = await api(server.url, 'GET', '/api/me', { token });
   assert.equal(me.body.usuario.telefono_verificado, false);
 });
+
+test('Firebase Phone Auth: el token confirma el número de la cuenta y lo deja verificado', async () => {
+  const firebaseTelefono = require('../src/services/firebaseTelefono');
+  const original = firebaseTelefono.verificar;
+  // Se simula Firebase: cada token falso trae el número que "confirmó".
+  firebaseTelefono.verificar = async (t) => {
+    if (t === 'token-otro') return { phone_number: '+527539990000' };
+    if (t === 'token-bueno') return { phone_number: '+527531114455' };
+    throw new Error('token inválido');
+  };
+  try {
+    const u = await createUser({ telefonoVerificado: false });
+    await getPool().query("UPDATE usuarios SET telefono = '7531114455' WHERE id_usuario = $1", [u.id]);
+    const token = await login(server.url, u);
+    const post = (idToken) => api(server.url, 'POST', '/api/telefono/firebase', { token, body: { idToken } });
+
+    assert.equal((await post('basura')).body.code, 'INVALID_TOKEN');
+    const otro = await post('token-otro');
+    assert.equal(otro.status, 400);
+    assert.equal(otro.body.code, 'PHONE_MISMATCH');
+    let me = await api(server.url, 'GET', '/api/me', { token });
+    assert.equal(me.body.usuario.telefono_verificado, false);
+
+    const ok = await post('token-bueno');
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.usuario.telefono_verificado, true);
+    assert.equal((await api(server.url, 'POST', '/api/telefono/firebase', { body: { idToken: 'token-bueno' } })).status, 401);
+  } finally {
+    firebaseTelefono.verificar = original;
+  }
+});
+
+test('Firebase Phone Auth sin FIREBASE_PROJECT_ID responde 503', async () => {
+  const prev = process.env.FIREBASE_PROJECT_ID;
+  delete process.env.FIREBASE_PROJECT_ID;
+  try {
+    const u = await createUser({ telefonoVerificado: false });
+    const token = await login(server.url, u);
+    const r = await api(server.url, 'POST', '/api/telefono/firebase', { token, body: { idToken: 'x'.repeat(40) } });
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, 'FIREBASE_UNAVAILABLE');
+  } finally {
+    if (prev !== undefined) process.env.FIREBASE_PROJECT_ID = prev;
+  }
+});

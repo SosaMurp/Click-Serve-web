@@ -237,6 +237,11 @@ router.get('/api/admin/dashboard/pendientes', ...adminOnly, async (_req, res) =>
               AND UPPER(COALESCE(u.estado_cuenta, '')) NOT IN ('RECHAZADO', 'SUSPENDIDO')) AS validaciones,
            (SELECT COUNT(*)::int FROM transacciones WHERE tipo = 'RETIRO' AND estado = 'EN_PROCESO') AS retiros,
            (SELECT COUNT(*)::int FROM incidencias WHERE estado = 'ABIERTA') AS incidencias,
+           (SELECT COUNT(*)::int FROM especialidades_tecnico e JOIN usuarios u ON u.id_usuario = e.id_usuario
+              WHERE e.estado = 'EN_REVISION' AND u.anonimizado = false)
+             + (SELECT COUNT(*)::int FROM solicitudes_especialidad s JOIN usuarios u ON u.id_usuario = s.id_usuario
+              WHERE s.estado = 'EN_REVISION' AND u.anonimizado = false) AS especialidades,
+           (SELECT COUNT(*)::int FROM custodias WHERE estado = 'REEMBOLSO_PENDIENTE') AS reembolsos,
            (SELECT COUNT(*)::int FROM soporte_tickets t WHERE t.estado <> 'CERRADO'
               AND NOT COALESCE((SELECT m.es_asesor FROM soporte_mensajes m WHERE m.id_ticket = t.id_ticket
                                 ORDER BY m.fecha_envio DESC, m.id_mensaje DESC LIMIT 1), false)) AS tickets`);

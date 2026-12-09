@@ -368,3 +368,78 @@ test('técnicos cercanos: solo disponibles y con ubicación aproximada', async (
   assert.equal(found.latitud, 17.96);
   assert.equal(found.telefono, undefined);
 });
+
+test('especialidad nueva: el técnico la pide y al aprobarla se da de alta en el catálogo y queda aprobada para él', async () => {
+  const t = await as(2, { especialidades: false });
+  const pedir = (campos, conArchivo = true) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(campos)) form.append(k, v);
+    if (conArchivo) form.append('comprobante', png(), 'certificado.png');
+    return api(server.url, 'POST', '/api/tecnico/especialidades/solicitudes', { token: t.token, form });
+  };
+
+  // Validaciones: nombre, descripción, comprobante y que no esté ya en el catálogo.
+  assert.equal((await pedir({ nombre: 'Ja', descripcion: 'Poda de árboles y pasto' })).body.field, 'nombre');
+  assert.equal((await pedir({ nombre: 'Jardinería', descripcion: 'corto' })).body.field, 'descripcion');
+  assert.equal((await pedir({ nombre: 'Jardinería', descripcion: 'Poda de árboles y pasto' }, false)).body.field, 'comprobante');
+  const repetida = await pedir({ nombre: 'plomeria', descripcion: 'Fugas, tinacos y bombas' });
+  assert.equal(repetida.status, 409);
+  assert.equal(repetida.body.code, 'CATEGORY_EXISTS');
+  assert.equal(repetida.body.codigo, 'PLOMERIA');
+
+  const ok = await pedir({ nombre: 'Jardinería', descripcion: 'Poda de árboles, pasto y sistemas de riego' });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.solicitudes[0].estado, 'EN_REVISION');
+  assert.ok(ok.body.solicitudes[0].comprobante_url);
+  assert.equal((await pedir({ nombre: 'jardineria', descripcion: 'Poda de árboles, pasto y riego' })).body.code, 'REQUEST_EXISTS');
+  const id = ok.body.solicitudes[0].id_solicitud_esp;
+
+  // Mientras está en revisión no recibe solicitudes de esa área (no existe la especialidad todavía).
+  const lista = await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token });
+  assert.equal(lista.body.especialidades.length, 0);
+  assert.equal(lista.body.solicitudes.length, 1);
+
+  const token = await adminToken();
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id}`, { token: t.token, body: { decision: 'APROBAR' } })).status, 403);
+  const contador = await api(server.url, 'GET', '/api/admin/dashboard/pendientes', { token });
+  assert.ok(contador.body.especialidades >= 1, 'la solicitud nueva cuenta en los pendientes del panel');
+  const pend = await api(server.url, 'GET', '/api/admin/solicitudes-especialidad', { token });
+  assert.ok(pend.body.solicitudes.some((s) => s.id_solicitud_esp === id && s.tecnico_correo === t.email));
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id}`, { token, body: { decision: 'APROBAR', precio_min: 500, precio_max: 100 } })).status, 400);
+
+  const apr = await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id}`, { token, body: { decision: 'APROBAR', precio_min: 200, precio_max: 1500 } });
+  assert.equal(apr.status, 200);
+  assert.equal(apr.body.codigo, 'JARDINERIA');
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id}`, { token, body: { decision: 'APROBAR' } })).body.code, 'ALREADY_REVIEWED');
+
+  // Quedó en el catálogo para todos y aprobada para el técnico.
+  const cats = await api(server.url, 'GET', '/api/categorias');
+  const jard = cats.body.categorias.find((c) => c.codigo === 'JARDINERIA');
+  assert.equal(jard.nombre, 'Jardinería');
+  assert.equal(Number(jard.precio_min), 200);
+  const despues = await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token });
+  const esp = despues.body.especialidades.find((e) => e.categoria === 'JARDINERIA');
+  assert.equal(esp.estado, 'VERIFICADO');
+  assert.equal(esp.activa, true);
+  assert.equal(despues.body.solicitudes[0].estado, 'APROBADA');
+
+  // Otro técnico que pide la misma ya no la puede proponer: debe agregarla desde la lista.
+  const otro = await as(2, { especialidades: false });
+  const f = new FormData();
+  f.append('nombre', 'JARDINERÍA'); f.append('descripcion', 'Pasto y poda de setos'); f.append('comprobante', png(), 'c.png');
+  assert.equal((await api(server.url, 'POST', '/api/tecnico/especialidades/solicitudes', { token: otro.token, form: f })).body.code, 'CATEGORY_EXISTS');
+
+  // Rechazo con motivo y cancelación.
+  const t2 = await pedir({ nombre: 'Tapicería', descripcion: 'Sillas, salas y asientos de auto' });
+  const id2 = t2.body.solicitudes.find((s) => s.nombre === 'Tapicería').id_solicitud_esp;
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id2}`, { token, body: { decision: 'RECHAZAR' } })).body.field, 'motivo');
+  assert.equal((await api(server.url, 'PATCH', `/api/admin/solicitudes-especialidad/${id2}`, { token, body: { decision: 'RECHAZAR', motivo: 'El certificado no se lee.' } })).status, 200);
+  const t3 = await pedir({ nombre: 'Vidriería', descripcion: 'Ventanas, canceles y espejos' });
+  const id3 = t3.body.solicitudes.find((s) => s.nombre === 'Vidriería').id_solicitud_esp;
+  const cancel = await api(server.url, 'DELETE', `/api/tecnico/especialidades/solicitudes/${id3}`, { token: t.token });
+  assert.equal(cancel.status, 200);
+  assert.ok(!cancel.body.solicitudes.some((s) => s.id_solicitud_esp === id3));
+  const fin = (await api(server.url, 'GET', '/api/tecnico/especialidades', { token: t.token })).body.solicitudes;
+  assert.equal(fin.find((s) => s.id_solicitud_esp === id2).motivo_rechazo, 'El certificado no se lee.');
+  assert.equal((await api(server.url, 'DELETE', `/api/tecnico/especialidades/solicitudes/${id2}`, { token: t.token })).status, 404, 'una revisada ya no se cancela');
+});

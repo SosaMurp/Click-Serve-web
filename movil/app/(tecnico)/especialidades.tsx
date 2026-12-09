@@ -1,10 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppBar, Banner, Button, Chip, ListItem, color, IconButton, IconName, Pill, Screen, SectionHeader, SkeletonList, space, Surface, Text, Icon, radius, Divider } from '@/src/design';
+import { AppBar, Banner, Button, Chip, ListItem, color, IconButton, IconName, Pill, Screen, SectionHeader, SkeletonList, space, Surface, Text, TextField, Icon, radius, Divider } from '@/src/design';
 import { errorMessage } from '@/src/api/client';
 import { tecnicoApi } from '@/src/api/endpoints';
-import type { Especialidad } from '@/src/api/types';
+import type { Especialidad, SolicitudEspecialidad } from '@/src/api/types';
 import { useLoader } from '@/src/lib/useLoader';
 import { pickDocument } from '@/src/lib/media';
 import { useCategorias } from '@/src/features/orders/hooks';
@@ -18,16 +18,32 @@ const ESTADO: Record<string, { label: string; tone: 'success' | 'danger' | 'warn
   EN_REVISION: { label: 'En revisión', tone: 'warning' },
 };
 
+const ESTADO_SOLICITUD: Record<string, { label: string; tone: 'success' | 'danger' | 'warning' }> = {
+  APROBADA: { label: 'Dada de alta', tone: 'success' },
+  RECHAZADA: { label: 'No aprobada', tone: 'danger' },
+  EN_REVISION: { label: 'En revisión', tone: 'warning' },
+};
+
 // Observación del asesor: el técnico no activa especialidades por su cuenta. Cada una lleva un comprobante
 // (título, certificado o diplomado) que revisa un administrador; solo con la especialidad aprobada recibe
 // solicitudes de esa categoría. Las aprobadas se pueden pausar sin perder la aprobación.
+// Si su oficio no está en la lista, puede pedir que se dé de alta: el administrador la revisa y, al aprobarla,
+// se agrega al catálogo y queda aprobada para él.
 export default function Especialidades() {
   const router = useRouter();
   const categorias = useCategorias();
-  const { data, loading, setData, reload } = useLoader(() => tecnicoApi.especialidades().then((r) => r.especialidades), []);
+  const { data, loading, setData, reload } = useLoader(() => tecnicoApi.especialidades(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [nueva, setNueva] = useState<string | null>(null);
-  const mias = data || [];
+  const [pedir, setPedir] = useState(false);
+  const [pNombre, setPNombre] = useState('');
+  const [pDescripcion, setPDescripcion] = useState('');
+  const [pError, setPError] = useState<string | null>(null);
+  const mias = data?.especialidades || [];
+  const solicitudes = data?.solicitudes || [];
+  const setMias = (fn: (prev: Especialidad[]) => Especialidad[]) =>
+    setData((prev) => ({ especialidades: fn(prev?.especialidades || []), solicitudes: prev?.solicitudes || [] }));
+  const setSolicitudes = (list: SolicitudEspecialidad[]) => setData((prev) => ({ especialidades: prev?.especialidades || [], solicitudes: list }));
   const aprobada = (e: Especialidad) => e.estado === 'VERIFICADO';
   const disponibles = categorias.filter((c) => !mias.some((m) => m.categoria === c.codigo));
   const ninguna = !loading && !mias.some((e) => aprobada(e) && e.activa);
@@ -41,7 +57,7 @@ export default function Especialidades() {
     setBusy(codigo);
     try {
       const r = await tecnicoApi.agregarEspecialidad(codigo, archivo);
-      setData(r.especialidades);
+      setMias(() => r.especialidades);
       setNueva(null);
       toast.success(r.mensaje);
     } catch (e) {
@@ -57,7 +73,7 @@ export default function Especialidades() {
     setBusy(String(e.id_especialidad));
     try {
       const r = await tecnicoApi.reenviarComprobante(e.id_especialidad, archivo);
-      setData(r.especialidades);
+      setMias(() => r.especialidades);
       toast.success(r.mensaje);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -67,7 +83,7 @@ export default function Especialidades() {
   }
 
   async function toggle(e: Especialidad, activa: boolean) {
-    setData((prev) => (prev || []).map((x) => (x.id_especialidad === e.id_especialidad ? { ...x, activa } : x)));
+    setMias((prev) => prev.map((x) => (x.id_especialidad === e.id_especialidad ? { ...x, activa } : x)));
     try {
       await tecnicoApi.alternarEspecialidad(e.id_especialidad, activa);
     } catch (err) {
@@ -87,6 +103,40 @@ export default function Especialidades() {
     try {
       await tecnicoApi.quitarEspecialidad(e.id_especialidad);
       reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function enviarSolicitud() {
+    const nombre = pNombre.trim();
+    const descripcion = pDescripcion.trim();
+    if (nombre.length < 3) { setPError('Escribe el nombre de la especialidad.'); return; }
+    if (descripcion.length < 10) { setPError('Cuéntanos qué trabajos haces en esta especialidad.'); return; }
+    const archivo = await pickDocument().catch(() => null);
+    if (!archivo) return;
+    setBusy('solicitud');
+    setPError(null);
+    try {
+      const r = await tecnicoApi.solicitarEspecialidad(nombre, descripcion, archivo);
+      setSolicitudes(r.solicitudes);
+      setPedir(false);
+      setPNombre('');
+      setPDescripcion('');
+      toast.success(r.mensaje);
+    } catch (err) {
+      setPError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancelarSolicitud(sol: SolicitudEspecialidad) {
+    const ok = await dialog.confirm({ title: `¿Cancelar la solicitud de ${sol.nombre}?`, confirmText: 'Cancelar solicitud', destructive: true });
+    if (!ok) return;
+    try {
+      const r = await tecnicoApi.cancelarSolicitudEspecialidad(sol.id_solicitud_esp);
+      setSolicitudes(r.solicitudes);
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -165,9 +215,71 @@ export default function Especialidades() {
         <>
           <SectionHeader title="Agregar" />
           <View style={styles.chips}>
-            {disponibles.map((c) => <Chip key={c.codigo} label={c.nombre} icon="plus" selected={nueva === c.codigo} onPress={() => setNueva(c.codigo)} disabled={!!busy} />)}
+            {disponibles.map((c) => <Chip key={c.codigo} label={c.nombre} icon="plus" selected={nueva === c.codigo} onPress={() => { setNueva(c.codigo); setPedir(false); }} disabled={!!busy} />)}
           </View>
           <Text variant="caption" tone="muted" style={styles.note}>Cada especialidad necesita un comprobante y queda en revisión hasta que la aprobemos.</Text>
+        </>
+      ) : null}
+
+      <SectionHeader title="¿No encuentras tu especialidad?" />
+      {pedir ? (
+        <Surface style={styles.nueva}>
+          <Text variant="subtitle">Solicitar una especialidad nueva</Text>
+          <Text variant="bodySm" tone="soft">
+            Si tu oficio no está en la lista, pide que lo demos de alta. Un administrador revisa tu comprobante y, al aprobarlo, la especialidad se agrega y empiezas a recibir solicitudes de esa área.
+          </Text>
+          <TextField label="Nombre de la especialidad" placeholder="Por ejemplo: Jardinería" value={pNombre} onChangeText={setPNombre} maxLength={60} />
+          <TextField
+            label="¿Qué trabajos haces?"
+            placeholder="Por ejemplo: poda de árboles, pasto, sistemas de riego"
+            value={pDescripcion}
+            onChangeText={setPDescripcion}
+            multiline
+            maxLength={500}
+            counter
+          />
+          {pError ? <Text variant="caption" tone="danger">{pError}</Text> : null}
+          <Button title="Subir comprobante y enviar" icon="upload" full loading={busy === 'solicitud'} disabled={!!busy && busy !== 'solicitud'} onPress={enviarSolicitud} />
+          <Button title="Cancelar" variant="text" full onPress={() => { setPedir(false); setPError(null); }} />
+        </Surface>
+      ) : (
+        <Surface padded={false}>
+          <ListItem icon="plus-circle" iconTone="accent" title="Solicitar una especialidad nueva" subtitle="El administrador la revisa y la da de alta" onPress={() => { setPedir(true); setNueva(null); }} />
+        </Surface>
+      )}
+
+      {solicitudes.length ? (
+        <>
+          <SectionHeader title="Tus solicitudes" />
+          <Surface padded={false}>
+            {solicitudes.map((sol, i) => {
+              const est = ESTADO_SOLICITUD[sol.estado] || ESTADO_SOLICITUD.EN_REVISION;
+              return (
+                <View key={sol.id_solicitud_esp}>
+                  {i ? <Divider /> : null}
+                  <View style={styles.row}>
+                    <View style={[styles.icon, sol.estado !== 'APROBADA' && { backgroundColor: color.surfaceSunk }]}>
+                      <Icon name="send" size={18} color={sol.estado === 'APROBADA' ? color.brandInk : color.inkMuted} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text variant="subtitle">{sol.nombre}</Text>
+                      <View style={styles.meta}><Pill label={est.label} tone={est.tone} size="sm" /></View>
+                    </View>
+                    {sol.estado === 'EN_REVISION' ? (
+                      <IconButton icon="x" label={`Cancelar la solicitud de ${sol.nombre}`} size={18} onPress={() => cancelarSolicitud(sol)} />
+                    ) : null}
+                  </View>
+                  <Text variant="caption" tone="muted" style={styles.detalle}>
+                    {sol.estado === 'EN_REVISION'
+                      ? 'Un administrador está revisando tu solicitud. Te avisamos cuando la demos de alta.'
+                      : sol.estado === 'APROBADA'
+                        ? 'Ya está en tus especialidades y puedes recibir solicitudes de esa área.'
+                        : `Motivo: ${sol.motivo_rechazo || 'No cumplió los requisitos.'} Puedes enviar otra solicitud.`}
+                  </Text>
+                </View>
+              );
+            })}
+          </Surface>
         </>
       ) : null}
     </Screen>

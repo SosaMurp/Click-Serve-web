@@ -313,6 +313,7 @@ test('el centro de actividad pagina, filtra por tipo e incluye retiros y tickets
   assert.equal(pend.body.retiros, 1);
   assert.equal(pend.body.tickets, 1);
   assert.ok(pend.body.validaciones >= 0 && pend.body.incidencias >= 0);
+  assert.ok(Number.isInteger(pend.body.especialidades) && Number.isInteger(pend.body.reembolsos));
 });
 
 test('la lista de servicios filtra por estado, busca y pagina, con conteos por estado', async () => {

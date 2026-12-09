@@ -276,7 +276,7 @@ export default function Trabajo() {
               </View>
             </Surface>
 
-            <SectionHeader title="Evidencia" action="Subir fotos" onAction={() => router.push({ pathname: '/trabajo/[id]/evidencias', params: { id } })} />
+            <SectionHeader title="Evidencia" action="Subir fotos" onAction={s.evidencias?.length ? () => router.push({ pathname: '/trabajo/[id]/evidencias', params: { id } }) : undefined} />
             {!s.evidencias?.length ? (
               <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/trabajo/[id]/evidencias', params: { id } })} style={styles.evidenceEmpty}>
                 <Icon name="camera" size={24} color={color.brandInk} />
@@ -357,13 +357,13 @@ export default function Trabajo() {
               {['ASIGNADA', 'EN_CAMINO'].includes(s.estado) && !s.reprogramacion ? (
                 <ListItem icon="calendar" iconTone="brand" title="Proponer otro horario" onPress={() => router.push({ pathname: '/reprogramar/[id]', params: { id } })} />
               ) : null}
-              <ListItem
+              {s.estado !== 'SUSPENDIDA' ? <ListItem
                 icon="life-buoy"
                 iconTone="accent"
                 title="Reportar un problema de este servicio"
                 subtitle="Si el cliente no responde, el domicilio no coincide o tienes dudas con el pago. Soporte recibe el folio."
                 onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })}
-              />
+              /> : null}
               {TECH_CANCELABLE.includes(s.estado) ? <ListItem icon="x-circle" title="Dejar este servicio" destructive onPress={leave} /> : null}
             </Surface>
           </>

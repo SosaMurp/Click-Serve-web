@@ -17,6 +17,7 @@ const { signSession, jwtSecret } = require('../lib/tokens');
 const { findUserByEmail, findUserById, publicUser, createSession } = require('../services/users');
 const { finishLogin } = require('../services/login');
 const { readTicket, registroKey, sha256 } = require('../lib/ine/ticket');
+const firebaseTelefono = require('../services/firebaseTelefono');
 
 const router = express.Router();
 
@@ -515,6 +516,21 @@ router.post('/api/telefono/verificar', auth, telefonoLimiter, async (req, res) =
   await getPool().query('UPDATE usuarios SET telefono_verificado = NOW(), fecha_actualizacion = NOW() WHERE id_usuario = $1', [req.user.id_usuario]);
   audit(req, 'TELEFONO_VERIFICADO', 'usuario', req.user.id_usuario);
   res.json({ mensaje: 'Tu número quedó verificado.', usuario: publicUser(await findUserById(req.user.id_usuario)) });
+});
+
+// Con Firebase Phone Auth la app ya confirmó el SMS con Firebase y manda el ID token que le dio. Aquí se
+// comprueba el token y que el número confirmado sea el mismo que tiene la cuenta.
+router.post('/api/telefono/firebase', auth, telefonoLimiter, async (req, res) => {
+  const user = await findUserById(req.user.id_usuario);
+  if (!user.telefono) return fail(res, 400, 'NO_PHONE', 'Agrega tu número celular en tus datos personales.', { field: 'telefono' });
+  const telefono = await firebaseTelefono.telefonoDeToken(req.body?.idToken);
+  if (telefono !== normalizePhoneMx(user.telefono)) {
+    audit(req, 'TELEFONO_NO_COINCIDE', 'usuario', user.id_usuario);
+    return fail(res, 400, 'PHONE_MISMATCH', 'El número que confirmaste no es el de tu cuenta. Revisa tu número en tus datos personales.');
+  }
+  await getPool().query('UPDATE usuarios SET telefono_verificado = NOW(), fecha_actualizacion = NOW() WHERE id_usuario = $1', [user.id_usuario]);
+  audit(req, 'TELEFONO_VERIFICADO', 'usuario', user.id_usuario, { canal: 'firebase' });
+  res.json({ mensaje: 'Tu número quedó verificado.', usuario: publicUser(await findUserById(user.id_usuario)) });
 });
 
 module.exports = router;

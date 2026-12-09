@@ -10,6 +10,7 @@ const { signFileUrl } = require('../lib/files');
 const realtime = require('../lib/realtime');
 const { sendPush } = require('../lib/push');
 const { getConfig, invalidateConfig } = require('../services/config');
+const solicitudesEsp = require('../services/solicitudesEspecialidad');
 
 // Rutas del panel web de administrador sobre los mismos datos que usa la app.
 // Antes el panel leía tablas propias (expedientes_tecnicos, solicitudes_retiro) que la app nunca llenaba.
@@ -130,6 +131,97 @@ router.patch('/api/admin/especialidades/:id', ...adminOnly, async (req, res) => 
   sendPush(esp.id_usuario, decision === 'APROBAR' ? 'Especialidad aprobada' : 'Especialidad no aprobada', aviso, { tipo: 'especialidad' });
   audit(req, `ESPECIALIDAD_${decision === 'APROBAR' ? 'APROBADA' : 'RECHAZADA'}`, 'especialidad', esp.id_especialidad, { motivo: motivo || undefined });
   res.json({ mensaje: decision === 'APROBAR' ? 'Especialidad aprobada.' : 'Especialidad rechazada.' });
+});
+
+// ───────── Especialidades nuevas que piden los técnicos ─────────
+// Al aprobarla se da de alta en el catálogo (o se usa la categoría que ya tenga ese nombre) y queda aprobada
+// para el técnico que la pidió. El administrador puede ajustar el nombre y fijar el rango de precio base.
+router.get('/api/admin/solicitudes-especialidad', ...adminOnly, async (req, res) => {
+  const estado = String(req.query.estado || 'EN_REVISION').toUpperCase();
+  if (!['EN_REVISION', 'APROBADA', 'RECHAZADA'].includes(estado)) return fail(res, 400, 'VALIDATION_ERROR', 'Estado no válido.');
+  const { rows } = await db().query(
+    `SELECT s.id_solicitud_esp, s.nombre, s.descripcion, s.estado, s.motivo_rechazo, s.codigo_categoria, s.fecha_creacion,
+            s.fecha_revision, s.id_archivo_comprobante,
+            u.id_usuario, u.nombre AS tecnico_nombre, u.apellido AS tecnico_apellido, u.correo AS tecnico_correo
+     FROM solicitudes_especialidad s JOIN usuarios u ON u.id_usuario = s.id_usuario
+     WHERE s.estado = $1 AND u.anonimizado = false
+     ORDER BY s.fecha_creacion ASC LIMIT 200`,
+    [estado]
+  );
+  res.json({ solicitudes: rows.map(solicitudesEsp.forma) });
+});
+
+const precioOpcional = (v) => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) && n >= 50 && n <= 100000 ? Math.round(n * 100) / 100 : NaN;
+};
+
+router.patch('/api/admin/solicitudes-especialidad/:id', ...adminOnly, async (req, res) => {
+  const decision = String(req.body?.decision || '').toUpperCase();
+  if (!['APROBAR', 'RECHAZAR'].includes(decision)) return fail(res, 400, 'VALIDATION_ERROR', 'La decisión debe ser APROBAR o RECHAZAR.');
+  const motivo = sanitizeText(req.body?.motivo, 300);
+  if (decision === 'RECHAZAR' && !motivo) return fail(res, 400, 'VALIDATION_ERROR', 'Escribe el motivo del rechazo para que el técnico sepa qué corregir.', { field: 'motivo' });
+  const min = precioOpcional(req.body?.precio_min);
+  const max = precioOpcional(req.body?.precio_max);
+  if (Number.isNaN(min) || Number.isNaN(max) || (min !== null && max !== null && max < min)) {
+    return fail(res, 400, 'VALIDATION_ERROR', 'El rango de precio base debe ir de $50 a $100,000 y el máximo no puede ser menor que el mínimo.', { field: 'precio_min' });
+  }
+
+  const out = await withTransaction(async (tx) => {
+    const sol = (await tx.query('SELECT * FROM solicitudes_especialidad WHERE id_solicitud_esp = $1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!sol) throw new HttpError(404, 'NOT_FOUND', 'Solicitud no encontrada.');
+    if (sol.estado !== 'EN_REVISION') throw new HttpError(409, 'ALREADY_REVIEWED', 'Esta solicitud ya fue revisada.');
+    if (decision === 'RECHAZAR') {
+      await tx.query(
+        "UPDATE solicitudes_especialidad SET estado = 'RECHAZADA', motivo_rechazo = $1, fecha_revision = NOW(), id_admin_revisor = $2 WHERE id_solicitud_esp = $3",
+        [motivo, req.user.id_usuario, sol.id_solicitud_esp]
+      );
+      return { sol, nombre: sol.nombre };
+    }
+    const nombre = sanitizeText(req.body?.nombre, 60) || sol.nombre;
+    // Una sola alta a la vez: dos aprobaciones con el mismo nombre no crean dos categorías.
+    await tx.query('SELECT pg_advisory_xact_lock(727022)');
+    let cat = await solicitudesEsp.categoriaConNombre(tx, nombre);
+    let nueva = false;
+    if (!cat) {
+      const codigo = await solicitudesEsp.codigoLibre(tx, nombre);
+      const { rows } = await tx.query(
+        `INSERT INTO categorias_servicio (codigo, nombre, descripcion, icono, orden, precio_min, precio_max)
+         VALUES ($1, $2, $3, 'tool', 90, $4, $5) RETURNING codigo, nombre`,
+        [codigo, nombre, sol.descripcion, min, max]
+      );
+      cat = rows[0];
+      nueva = true;
+    }
+    await tx.query(
+      `INSERT INTO especialidades_tecnico (id_usuario, nombre, categoria, estado, activa, id_archivo_comprobante, fecha_revision, id_admin_revisor)
+       VALUES ($1, $2, $3, 'VERIFICADO', true, $4, NOW(), $5)
+       ON CONFLICT (id_usuario, nombre) DO UPDATE SET categoria = EXCLUDED.categoria, estado = 'VERIFICADO', activa = true,
+         id_archivo_comprobante = COALESCE(EXCLUDED.id_archivo_comprobante, especialidades_tecnico.id_archivo_comprobante),
+         motivo_rechazo = NULL, fecha_revision = NOW(), id_admin_revisor = EXCLUDED.id_admin_revisor`,
+      [sol.id_usuario, cat.nombre, cat.codigo, sol.id_archivo_comprobante, req.user.id_usuario]
+    );
+    await tx.query(
+      "UPDATE solicitudes_especialidad SET estado = 'APROBADA', codigo_categoria = $1, fecha_revision = NOW(), id_admin_revisor = $2 WHERE id_solicitud_esp = $3",
+      [cat.codigo, req.user.id_usuario, sol.id_solicitud_esp]
+    );
+    return { sol, nombre: cat.nombre, codigo: cat.codigo, nueva };
+  });
+
+  const aviso = decision === 'APROBAR'
+    ? `Dimos de alta tu especialidad ${out.nombre}. Ya puedes recibir solicitudes de esa área.`
+    : `No dimos de alta la especialidad ${out.nombre}: ${motivo}.`;
+  realtime.emitToUser(out.sol.id_usuario, 'especialidad.revisada', { id_solicitud_esp: Number(out.sol.id_solicitud_esp), decision, aviso });
+  sendPush(out.sol.id_usuario, decision === 'APROBAR' ? 'Especialidad dada de alta' : 'Especialidad no aprobada', aviso, { tipo: 'especialidad' });
+  audit(req, `ESPECIALIDAD_NUEVA_${decision === 'APROBAR' ? 'APROBADA' : 'RECHAZADA'}`, 'solicitud_especialidad', out.sol.id_solicitud_esp,
+    { codigo: out.codigo, categoria_nueva: out.nueva, motivo: motivo || undefined });
+  res.json({
+    mensaje: decision === 'APROBAR'
+      ? (out.nueva ? `Especialidad ${out.nombre} dada de alta en el catálogo y aprobada para el técnico.` : `${out.nombre} ya existía en el catálogo: quedó aprobada para el técnico.`)
+      : 'Solicitud rechazada.',
+    codigo: out.codigo || null,
+  });
 });
 
 // RF-41: rechazo con motivo y, si hay sospecha de fraude, bloqueo inmediato (cierra todas sus sesiones).

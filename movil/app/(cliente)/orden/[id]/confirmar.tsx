@@ -113,7 +113,7 @@ export default function Confirmar() {
       <SectionHeader title="Resumen" />
       <QuoteCard cotizacion={s.cotizacion} extras={s.extras} total={s.monto_total} />
 
-      {requiereTarjeta ? <SectionHeader title="Paga con" action="Agregar tarjeta" onAction={() => router.push('/tarjeta-nueva')} /> : null}
+      {requiereTarjeta ? <SectionHeader title="Paga con" action="Agregar tarjeta" onAction={list.length ? () => router.push('/tarjeta-nueva') : undefined} /> : null}
       {requiereTarjeta && tarjetas.loading ? <Skeleton height={72} /> : null}
       {requiereTarjeta && !tarjetas.loading && !list.length ? (
         <Banner tone="warning" title="No tienes tarjetas guardadas" body="Agrega una tarjeta para pagar el servicio." action={<Button title="Agregar tarjeta" icon="plus" variant="text" onPress={() => router.push('/tarjeta-nueva')} />} />

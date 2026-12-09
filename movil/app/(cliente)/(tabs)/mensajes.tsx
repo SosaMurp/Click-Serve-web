@@ -44,7 +44,8 @@ export default function Mensajes() {
       <SectionHeader title="Chats de tus servicios" />
       <ChatsPorServicio chats={chats.data} loading={chats.loading} rol="cliente" vacio="Cuando un técnico acepte tu solicitud podrás escribirle desde aquí." />
 
-      <SectionHeader title="Soporte" action="Nuevo caso" onAction={() => router.push('/soporte/nuevo')} />
+      {/* Sin casos, el único botón para escribir a soporte es el del aviso vacío. */}
+      <SectionHeader title="Soporte" action="Nuevo caso" onAction={(tickets.data || []).length ? () => router.push('/soporte/nuevo') : undefined} />
       {tickets.loading ? <SkeletonList rows={1} /> : null}
       {!tickets.loading && !(tickets.data || []).length ? (
         <EmptyState icon="life-buoy" title="Sin casos de soporte" body="¿Algo salió mal? Escríbenos y te atendemos por chat." action={<Button title="Contactar a soporte" icon="message-circle" onPress={() => router.push('/soporte/nuevo')} />} />

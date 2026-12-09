@@ -146,8 +146,7 @@ export default function Registro() {
       <Text variant="body" tone="muted" style={styles.lead}>{STEP_LEADS[step]}</Text>
 
       {serverError ? (
-        <Banner tone="error" title="No pudimos crear tu cuenta" body={serverError} style={styles.banner}
-          action={<Button title="Ir a iniciar sesión" variant="text" onPress={() => router.replace('/login')} />} />
+        <Banner tone="error" title="No pudimos crear tu cuenta" body={serverError} style={styles.banner} />
       ) : null}
 
       {step === 0 ? (

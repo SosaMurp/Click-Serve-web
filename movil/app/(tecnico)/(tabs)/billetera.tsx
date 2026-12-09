@@ -36,8 +36,8 @@ export default function Billetera() {
               title="Retirar"
               icon="arrow-up-right"
               variant="white"
-              onPress={() => router.push(w.tiene_clabe ? '/retiro' : '/cuenta-bancaria')}
-              disabled={w.tiene_clabe && saldo < minimo}
+              onPress={() => router.push('/retiro')}
+              disabled={!w.tiene_clabe || saldo < minimo}
               style={styles.flex}
             />
           </View>

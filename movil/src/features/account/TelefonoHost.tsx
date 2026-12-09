@@ -8,9 +8,12 @@ import { formatPhone } from '../../lib/validators';
 import { hapticSuccess } from '../../lib/media';
 import { useSession } from '../../state/session';
 import { toast } from '../../ui/toast';
+import { confirmarCodigoFirebase, enviarCodigoFirebase, firebaseDisponible, mensajeFirebase } from '../../lib/firebaseTelefono';
 
 // Verificación del celular (observación del asesor): código de 6 dígitos por SMS. Sin número verificado no se
 // pueden pedir ni aceptar servicios; si el servidor responde PHONE_UNVERIFIED se abre esta hoja sola.
+// En el APK con Firebase el SMS lo manda Firebase Phone Auth (los primeros 10 del día son gratis); en la web,
+// Expo Go o un build sin Firebase, lo manda el backend.
 const abridores = new Set<() => void>();
 export const abrirVerificacionTelefono = () => abridores.forEach((fn) => fn());
 
@@ -21,6 +24,7 @@ export function TelefonoHost() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reset, setReset] = useState(0);
+  const [porFirebase, setPorFirebase] = useState(false);
 
   useEffect(() => {
     const abrir = () => { setVisible(true); setError(null); };
@@ -35,13 +39,21 @@ export function TelefonoHost() {
   const enviar = async () => {
     setBusy(true);
     setError(null);
+    const fb = firebaseDisponible();
     try {
-      const r = await cuentaApi.telefonoCodigo();
-      if (r.telefono_verificado) { cerrar(); return; }
-      setEnviado(r.mensaje);
+      if (fb) {
+        const digitos = String(user.telefono || '').replace(/\D/g, '').slice(-10);
+        await enviarCodigoFirebase(digitos);
+        setEnviado(`Te enviamos un código por SMS al *** *** ${digitos.slice(-4)}.`);
+      } else {
+        const r = await cuentaApi.telefonoCodigo();
+        if (r.telefono_verificado) { cerrar(); return; }
+        setEnviado(r.mensaje);
+      }
+      setPorFirebase(fb);
       setReset((n) => n + 1);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(fb ? mensajeFirebase(e) : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -51,7 +63,9 @@ export function TelefonoHost() {
     setBusy(true);
     setError(null);
     try {
-      const r = await cuentaApi.telefonoVerificar(codigo);
+      const r = porFirebase
+        ? await cuentaApi.telefonoFirebase(await confirmarCodigoFirebase(codigo).catch((e) => { throw new Error(mensajeFirebase(e)); }))
+        : await cuentaApi.telefonoVerificar(codigo);
       setUser(r.usuario);
       hapticSuccess();
       toast.success(r.mensaje);

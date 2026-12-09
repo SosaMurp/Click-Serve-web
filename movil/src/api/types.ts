@@ -265,6 +265,11 @@ export type Especialidad = {
   // Revisión del comprobante por el administrador (EN_REVISION, VERIFICADO o RECHAZADA).
   motivo_rechazo?: string | null; fecha_revision?: string | null; comprobante_url?: string | null;
 };
+// Especialidad que no está en el catálogo y que el técnico pidió dar de alta (EN_REVISION, APROBADA o RECHAZADA).
+export type SolicitudEspecialidad = {
+  id_solicitud_esp: number; nombre: string; descripcion: string | null; estado: string; motivo_rechazo: string | null;
+  codigo_categoria: string | null; fecha_creacion: string; fecha_revision: string | null; comprobante_url: string | null;
+};
 export type Documento = { id_documento: number; tipo: string; numero: string | null; descripcion: string | null; estado: string; url: string | null; fecha_creacion: string };
 export type ItemPortafolio = { id_item: number; titulo: string; descripcion: string | null; url: string; fecha_creacion: string };
 

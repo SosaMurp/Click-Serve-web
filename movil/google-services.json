@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "308117090666",
+    "project_id": "click--serve",
+    "storage_bucket": "click--serve.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:308117090666:android:b368b92ba31cbd3e213513",
+        "android_client_info": {
+          "package_name": "com.gallo122.clickservemovil"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRhQ5wOZS8S3LXOhwovAseCddePYyXQz0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

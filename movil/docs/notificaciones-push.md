@@ -1,4 +1,4 @@
-# Notificaciones push en el APK (Firebase Cloud Messaging)
+# Firebase en el APK: notificaciones push y verificación del celular por SMS
 
 La app ya está preparada: crea los canales de Android ("Avisos de tus servicios" y "Alertas SOS"), pide el
 permiso, registra el token en el backend, muestra las notificaciones aunque la app esté abierta y, al
@@ -38,6 +38,30 @@ Expo necesita esta llave para enviar las notificaciones a través de Firebase.
    - **Página de Expo**: <https://expo.dev> → tu proyecto → **Credentials → Android →
      com.gallo122.clickservemovil → Service credentials → FCM V1 service account key → Add a service account key**.
 3. Después de subirla, guarda el archivo en un lugar seguro fuera del proyecto (o bórralo).
+
+## 2b. Verificación del celular por SMS (Firebase Phone Auth)
+
+Con el mismo proyecto de Firebase, la app manda el código del celular por SMS sin Twilio. Firebase no cobra
+los primeros 10 SMS de cada día; después cobra cada SMS según el país (revisa la tabla de "Identity Platform").
+
+1. En Firebase: **Authentication → Comenzar → Método de acceso → Teléfono → Habilitar**.
+2. Cambia el proyecto al plan **Blaze** (pago por uso). Firebase pide una tarjeta para mandar SMS aunque no
+   pases de lo gratuito. Pon una alerta de presupuesto: Google Cloud → Facturación → Presupuestos y alertas.
+3. Agrega las huellas **SHA-1 y SHA-256** de la llave con la que EAS firma el APK (sin esto Android rechaza el
+   envío): en la carpeta `movil/` ejecuta `eas credentials` → `Android` → el perfil (`preview`) → verás
+   "SHA1 Fingerprint" y "SHA256 Fingerprint". Cópialas en Firebase: ⚙️ Configuración del proyecto → General →
+   tu app de Android → **Agregar huella digital** (una por cada una). Si publicas en Google Play, agrega también
+   las de "App signing" de Play Console.
+4. En el backend, en `backend/.env`, escribe el ID del proyecto (Configuración del proyecto → General →
+   "ID del proyecto"): `FIREBASE_PROJECT_ID=tu-id-del-proyecto`. Solo sirve para comprobar los tokens; no hace
+   falta ninguna llave privada en el backend. Reinicia el backend.
+5. Para probar sin gastar SMS: Authentication → Método de acceso → Teléfono → **Números de teléfono para
+   pruebas**: agrega `+52` y el número de la cuenta de prueba con un código fijo (por ejemplo `123456`).
+
+Cómo funciona: en el APK, "Enviar código" le pide el SMS a Firebase; al escribir el código, Firebase lo confirma
+y la app manda al backend el comprobante (ID token). El backend revisa que el número confirmado sea el de la
+cuenta y lo marca como verificado. En la web, en Expo Go o en un APK sin `google-services.json`, el código lo
+sigue mandando el backend (Twilio si está configurado; si no, se simula en la consola).
 
 ## 3. Generar un APK nuevo
 

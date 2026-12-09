@@ -112,7 +112,7 @@ export default function PagarCustodia() {
         </Surface>
       ) : null}
 
-      <SectionHeader title="Paga con" action="Agregar tarjeta" onAction={() => router.push('/tarjeta-nueva')} />
+      <SectionHeader title="Paga con" action="Agregar tarjeta" onAction={list.length ? () => router.push('/tarjeta-nueva') : undefined} />
       {tarjetas.loading ? <Skeleton height={72} /> : null}
       {!tarjetas.loading && !list.length ? (
         <Banner tone="warning" title="No tienes tarjetas guardadas" body="Agrega una tarjeta para aprobar el precio." action={<Button title="Agregar tarjeta" icon="plus" variant="text" onPress={() => router.push('/tarjeta-nueva')} />} />

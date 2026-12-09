@@ -13,6 +13,7 @@ const sanciones = require('../services/sanciones');
 const { ESTADO: S_CEDULA, iniciarValidacion, validarEnSegundoPlano } = require('../services/cedula');
 const S = require('../services/solicitudes');
 const catalogo = require('../services/catalogo');
+const solicitudesEsp = require('../services/solicitudesEspecialidad');
 
 const router = express.Router();
 const db = () => getPool();
@@ -257,7 +258,8 @@ async function listSpecialties(id) {
 }
 
 router.get('/api/tecnico/especialidades', ...techOnly, async (req, res) => {
-  res.json({ especialidades: await listSpecialties(req.user.id_usuario) });
+  const [especialidades, solicitudes] = await Promise.all([listSpecialties(req.user.id_usuario), solicitudesEsp.delTecnico(req.user.id_usuario)]);
+  res.json({ especialidades, solicitudes });
 });
 
 // Observación del asesor: cada especialidad nueva lleva un comprobante (título, certificado o diplomado).
@@ -299,6 +301,55 @@ router.post('/api/tecnico/especialidades', ...techOnly, comprobanteUpload, async
     especialidades: await listSpecialties(req.user.id_usuario),
     mensaje: 'Recibimos tu comprobante. Revisaremos la especialidad; te avisamos cuando quede aprobada.',
   });
+});
+
+// ───────── Solicitar una especialidad que no está en el catálogo ─────────
+// El técnico propone el nombre, explica qué trabajos hace y sube su comprobante. Un administrador la revisa
+// y, si la aprueba, se da de alta en el catálogo y queda aprobada para él.
+router.post('/api/tecnico/especialidades/solicitudes', ...techOnly, comprobanteUpload, async (req, res) => {
+  const nombre = sanitizeText(req.body?.nombre, 60);
+  const descripcion = sanitizeText(req.body?.descripcion, 500);
+  if (!nombre || nombre.length < 3) return fail(res, 400, 'VALIDATION_ERROR', 'Escribe el nombre de la especialidad (por ejemplo, Jardinería).', { field: 'nombre' });
+  if (!descripcion || descripcion.length < 10) return fail(res, 400, 'VALIDATION_ERROR', 'Cuéntanos qué trabajos haces en esta especialidad.', { field: 'descripcion' });
+  const existente = await solicitudesEsp.categoriaConNombre(db(), nombre);
+  if (existente) {
+    return fail(res, 409, 'CATEGORY_EXISTS', `${existente.nombre} ya está en la lista: agrégala desde "Agregar" con tu comprobante.`, { codigo: existente.codigo });
+  }
+  const pendientes = (await db().query("SELECT nombre FROM solicitudes_especialidad WHERE id_usuario = $1 AND estado = 'EN_REVISION'", [req.user.id_usuario])).rows;
+  if (pendientes.some((x) => solicitudesEsp.clave(x.nombre) === solicitudesEsp.clave(nombre))) {
+    return fail(res, 409, 'REQUEST_EXISTS', 'Ya tienes una solicitud en revisión con ese nombre.');
+  }
+  if (!req.file) return fail(res, 400, 'VALIDATION_ERROR', 'Sube tu comprobante (título, certificado o diplomado) para que revisemos la especialidad.', { field: 'comprobante' });
+  let sol;
+  try {
+    sol = await withTransaction(async (tx) => {
+      const idArchivo = await guardarComprobante(tx, req);
+      const { rows } = await tx.query(
+        `INSERT INTO solicitudes_especialidad (id_usuario, nombre, descripcion, id_archivo_comprobante)
+         VALUES ($1, $2, $3, $4) RETURNING id_solicitud_esp`,
+        [req.user.id_usuario, nombre, descripcion, idArchivo]
+      );
+      return rows[0];
+    });
+  } catch (error) {
+    if (error.code === '23505') return fail(res, 409, 'REQUEST_EXISTS', 'Ya tienes una solicitud en revisión con ese nombre.');
+    throw error;
+  }
+  audit(req, 'ESPECIALIDAD_NUEVA_SOLICITADA', 'solicitud_especialidad', sol.id_solicitud_esp, { nombre });
+  res.status(201).json({
+    solicitudes: await solicitudesEsp.delTecnico(req.user.id_usuario),
+    mensaje: 'Enviamos tu solicitud. Un administrador la revisará y te avisaremos cuando la demos de alta.',
+  });
+});
+
+// Cancelar una solicitud mientras sigue en revisión.
+router.delete('/api/tecnico/especialidades/solicitudes/:id', ...techOnly, async (req, res) => {
+  const del = await db().query(
+    "DELETE FROM solicitudes_especialidad WHERE id_solicitud_esp = $1 AND id_usuario = $2 AND estado = 'EN_REVISION'",
+    [req.params.id, req.user.id_usuario]
+  );
+  if (!del.rowCount) return fail(res, 404, 'NOT_FOUND', 'Solicitud no encontrada o ya revisada.');
+  res.json({ solicitudes: await solicitudesEsp.delTecnico(req.user.id_usuario), mensaje: 'Solicitud cancelada.' });
 });
 
 // Volver a subir el comprobante (por ejemplo, después de un rechazo).

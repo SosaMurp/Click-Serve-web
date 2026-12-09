@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,7 +17,8 @@ import { TelefonoBanner } from '@/src/features/account/TelefonoHost';
 import { activeOrders, needsClientAction, useMisSolicitudes } from '@/src/features/orders/hooks';
 
 // Inicio del cliente (observaciones del asesor): arriba el bloque azul indica si hay un servicio en curso y su
-// siguiente paso; debajo va "Pedir un servicio" con el buscador arriba de los oficios y al final "Mis servicios".
+// siguiente paso; debajo va "Elige un oficio" con el buscador arriba de los oficios y al final "Mis servicios".
+// "Ver todo" despliega aquí mismo el resto de los oficios (el botón "Pedir un servicio" ya abre la lista completa).
 export default function Inicio() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -30,7 +31,12 @@ export default function Inicio() {
   const hoy = pendientes[0] || activas[0];
   const open = (id: number) => router.push({ pathname: '/orden/[id]', params: { id: String(id) } });
   const accionHoy = hoy ? clientStatusText(hoy).accion : undefined;
-  const oficios = (cats.data || []).slice(0, 3);
+  const [verTodos, setVerTodos] = useState(false);
+  const todas = cats.data || [];
+  const oficios = verTodos ? todas : todas.slice(0, 3);
+  // Filas de 4: los oficios y, al final, el botón para ver todos o menos.
+  const celdas: ({ codigo: string; nombre: string } | 'toggle')[] = [...oficios, ...(todas.length > 3 ? ['toggle' as const] : [])];
+  const filas = Array.from({ length: Math.ceil(celdas.length / 4) }, (_, i) => celdas.slice(i * 4, i * 4 + 4));
 
   return (
     <Screen inTabs padded={false} refreshing={refreshing} onRefresh={refresh} background={color.groundAlt}>
@@ -86,17 +92,19 @@ export default function Inicio() {
         ) : null}
 
         <View style={styles.section}>
-          <SectionTitle title="Pedir un servicio" />
+          <SectionTitle title="Elige un oficio" />
           <Pressable accessibilityRole="search" accessibilityLabel="Buscar técnicos por nombre o servicio" onPress={() => router.push('/buscar-tecnicos')} style={styles.search}>
             <Icon name="search" size={20} color={color.inkMuted} />
             <Text variant="body" tone="muted" style={styles.flex} numberOfLines={1}>Buscar técnico o servicio</Text>
           </Pressable>
-          <View style={styles.oficios}>
-            {oficios.map((c) => (
-              <Oficio key={c.codigo} figura={ilustracionDe(c.nombre)} label={c.nombre} onPress={() => router.push({ pathname: '/nueva-solicitud', params: { categoria: c.codigo } })} />
-            ))}
-            <Oficio figura="todo" label="Ver todo" onPress={() => router.push('/nueva-solicitud')} />
-          </View>
+          {filas.map((fila, i) => (
+            <View key={i} style={styles.oficios}>
+              {fila.map((c) => (c === 'toggle'
+                ? <Oficio key="toggle" figura="todo" label={verTodos ? 'Ver menos' : 'Ver todo'} a11y={verTodos ? 'Mostrar menos oficios' : 'Mostrar todos los oficios'} onPress={() => setVerTodos((v) => !v)} />
+                : <Oficio key={c.codigo} figura={ilustracionDe(c.nombre)} label={c.nombre} onPress={() => router.push({ pathname: '/nueva-solicitud', params: { categoria: c.codigo } })} />))}
+              {Array.from({ length: 4 - fila.length }, (_, k) => <View key={`v${k}`} style={styles.oficio} />)}
+            </View>
+          ))}
         </View>
 
         <View style={styles.section}>
@@ -126,11 +134,11 @@ function SectionTitle({ title, action, onAction }: { title: string; action?: str
 }
 
 // Ícono de oficio: al tocarlo salta, gira un poco y se pinta de naranja claro.
-function Oficio({ figura, label, onPress }: { figura: IlustracionNombre; label: string; onPress: () => void }) {
+function Oficio({ figura, label, onPress, a11y }: { figura: IlustracionNombre; label: string; onPress: () => void; a11y?: string }) {
   const v = useRef(new Animated.Value(0)).current;
   const go = (to: number) => Animated.spring(v, { toValue: to, friction: 4, tension: 180, useNativeDriver: NATIVE }).start();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Pedir ${label}`} onPress={onPress} onPressIn={() => go(1)} onPressOut={() => go(0)} style={styles.oficio}>
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y || `Pedir ${label}`} onPress={onPress} onPressIn={() => go(1)} onPressOut={() => go(0)} style={styles.oficio}>
       {({ pressed }) => (
         <>
           <Animated.View

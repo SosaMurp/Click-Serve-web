@@ -2,7 +2,7 @@ import { api } from './client';
 import { buildForm } from '../lib/files';
 import type { FotosVida, PasoVida } from '../features/auth/PruebaVida';
 import type { NivelCliente,
-  Billetera, Categoria, ChatMensaje, Comprobante, Contadores, Direccion, Documento, Especialidad, Incidencia,
+  Billetera, Categoria, ChatMensaje, Comprobante, Contadores, Direccion, Documento, Especialidad, Incidencia, SolicitudEspecialidad,
   IneRegistro, IneResultado, ItemPortafolio, LocalFile, ServicioPropio, ChatServicio, Movimiento, PerfilTecnico, Reprogramacion, ResumenTecnico, Sesion, Solicitud,
   Tarea, Tarjeta, TecnicoRecomendado, Ticket, TicketMensaje, User, Desglose, PrecioServicio, } from './types';
 
@@ -61,6 +61,7 @@ export const cuentaApi = {
   // Verificación del teléfono con un código por SMS.
   telefonoCodigo: () => api.post<{ mensaje: string; telefono?: string; telefono_verificado?: boolean }>('/api/telefono/codigo'),
   telefonoVerificar: (codigo: string) => api.post<{ mensaje: string; usuario: User }>('/api/telefono/verificar', { codigo }),
+  telefonoFirebase: (idToken: string) => api.post<{ mensaje: string; usuario: User }>('/api/telefono/firebase', { idToken }),
 };
 
 // ───────────────────────── Solicitudes ─────────────────────────
@@ -174,7 +175,11 @@ export const tecnicoApi = {
   ubicacion: (latitud: number, longitud: number) => api.put<Msg>('/api/usuarios/ubicacion', { latitud, longitud }),
   perfil: (id: number | string) => api.get<{ tecnico: PerfilTecnico }>(`/api/tecnicos/${id}/perfil`),
   cercanos: (latitud: number, longitud: number) => api.get<{ tecnicos: { id_usuario: number; nombre: string; calificacion: string | null; latitud: number; longitud: number }[] }>(`/api/tecnicos/cercanos?latitud=${latitud}&longitud=${longitud}`),
-  especialidades: () => api.get<{ especialidades: Especialidad[] }>('/api/tecnico/especialidades'),
+  especialidades: () => api.get<{ especialidades: Especialidad[]; solicitudes?: SolicitudEspecialidad[] }>('/api/tecnico/especialidades'),
+  // Especialidad que no está en el catálogo: la revisa un administrador y, si la aprueba, la da de alta.
+  solicitarEspecialidad: async (nombre: string, descripcion: string, comprobante: LocalFile) =>
+    api.upload<{ solicitudes: SolicitudEspecialidad[]; mensaje: string }>('POST', '/api/tecnico/especialidades/solicitudes', await buildForm({ nombre, descripcion }, { comprobante })),
+  cancelarSolicitudEspecialidad: (id: number) => api.delete<{ solicitudes: SolicitudEspecialidad[]; mensaje: string }>(`/api/tecnico/especialidades/solicitudes/${id}`),
   // Nueva especialidad: lleva comprobante (título, certificado o diplomado) y queda en revisión del administrador.
   // Sin comprobante solo sirve para reactivar una especialidad ya aprobada.
   agregarEspecialidad: async (categoria: string, comprobante?: LocalFile | null) =>
