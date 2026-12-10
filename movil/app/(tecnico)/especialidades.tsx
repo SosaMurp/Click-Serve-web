@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppBar, Banner, Button, Chip, ListItem, color, IconButton, IconName, Pill, Screen, SectionHeader, SkeletonList, space, Surface, Text, TextField, Icon, radius, Divider } from '@/src/design';
+import { AppBar, Banner, Button, Chip, Collapsible, ListItem, color, IconButton, IconName, Pill, Screen, SectionHeader, SkeletonList, space, Surface, Text, TextField, Icon, radius, Divider } from '@/src/design';
 import { errorMessage } from '@/src/api/client';
 import { tecnicoApi } from '@/src/api/endpoints';
 import type { Especialidad, SolicitudEspecialidad } from '@/src/api/types';
@@ -200,53 +200,44 @@ export default function Especialidades() {
         </Surface>
       ) : null}
 
-      {catNueva ? (
-        <Surface style={styles.nueva}>
-          <Text variant="subtitle">Agregar {catNueva.nombre}</Text>
-          <Text variant="bodySm" tone="soft">
-            Sube una foto o PDF de tu título, certificado o diplomado en {catNueva.nombre.toLowerCase()}. Un administrador lo revisa y, al aprobarlo, empiezas a recibir solicitudes de esta categoría.
-          </Text>
-          <Button title="Subir comprobante" icon="upload" full loading={busy === catNueva.codigo} onPress={() => enviar(catNueva.codigo)} />
-          <Button title="Cancelar" variant="text" full onPress={() => setNueva(null)} />
-        </Surface>
-      ) : null}
-
       {disponibles.length ? (
         <>
           <SectionHeader title="Agregar" />
           <View style={styles.chips}>
-            {disponibles.map((c) => <Chip key={c.codigo} label={c.nombre} icon="plus" selected={nueva === c.codigo} onPress={() => { setNueva(c.codigo); setPedir(false); }} disabled={!!busy} />)}
+            {disponibles.map((c) => <Chip key={c.codigo} label={c.nombre} icon="plus" selected={nueva === c.codigo} onPress={() => { setNueva(nueva === c.codigo ? null : c.codigo); setPedir(false); }} disabled={!!busy} />)}
           </View>
+          {catNueva ? (
+            <Surface style={styles.nueva}>
+              <Text variant="subtitle">Agregar {catNueva.nombre}</Text>
+              <Text variant="bodySm" tone="soft">
+                Sube una foto o PDF de tu título, certificado o diplomado en {catNueva.nombre.toLowerCase()}. Un administrador lo revisa y, al aprobarlo, empiezas a recibir solicitudes de esta categoría.
+              </Text>
+              <Button title="Subir comprobante" icon="upload" full loading={busy === catNueva.codigo} onPress={() => enviar(catNueva.codigo)} />
+              <Button title="Cancelar" variant="text" full onPress={() => setNueva(null)} />
+            </Surface>
+          ) : null}
           <Text variant="caption" tone="muted" style={styles.note}>Cada especialidad necesita un comprobante y queda en revisión hasta que la aprobemos.</Text>
         </>
       ) : null}
 
       <SectionHeader title="¿No encuentras tu especialidad?" />
-      {pedir ? (
-        <Surface style={styles.nueva}>
-          <Text variant="subtitle">Solicitar una especialidad nueva</Text>
-          <Text variant="bodySm" tone="soft">
-            Si tu oficio no está en la lista, pide que lo demos de alta. Un administrador revisa tu comprobante y, al aprobarlo, la especialidad se agrega y empiezas a recibir solicitudes de esa área.
-          </Text>
-          <TextField label="Nombre de la especialidad" placeholder="Por ejemplo: Jardinería" value={pNombre} onChangeText={setPNombre} maxLength={60} />
-          <TextField
-            label="¿Qué trabajos haces?"
-            placeholder="Por ejemplo: poda de árboles, pasto, sistemas de riego"
-            value={pDescripcion}
-            onChangeText={setPDescripcion}
-            multiline
-            maxLength={500}
-            counter
-          />
-          {pError ? <Text variant="caption" tone="danger">{pError}</Text> : null}
-          <Button title="Subir comprobante y enviar" icon="upload" full loading={busy === 'solicitud'} disabled={!!busy && busy !== 'solicitud'} onPress={enviarSolicitud} />
-          <Button title="Cancelar" variant="text" full onPress={() => { setPedir(false); setPError(null); }} />
-        </Surface>
-      ) : (
-        <Surface padded={false}>
-          <ListItem icon="plus-circle" iconTone="accent" title="Solicitar una especialidad nueva" subtitle="El administrador la revisa y la da de alta" onPress={() => { setPedir(true); setNueva(null); }} />
-        </Surface>
-      )}
+      <Collapsible title="Solicitar una especialidad nueva" icon="plus-circle" open={pedir} onToggle={(v) => { setPedir(v); setPError(null); if (v) setNueva(null); }}>
+        <Text variant="bodySm" tone="soft">
+          Si tu oficio no está en la lista, pide que lo demos de alta. Un administrador revisa tu comprobante y, al aprobarlo, la especialidad se agrega y empiezas a recibir solicitudes de esa área.
+        </Text>
+        <TextField label="Nombre de la especialidad" placeholder="Por ejemplo: Jardinería" value={pNombre} onChangeText={setPNombre} maxLength={60} />
+        <TextField
+          label="¿Qué trabajos haces?"
+          placeholder="Por ejemplo: poda de árboles, pasto, sistemas de riego"
+          value={pDescripcion}
+          onChangeText={setPDescripcion}
+          multiline
+          maxLength={500}
+          counter
+        />
+        {pError ? <Text variant="caption" tone="danger">{pError}</Text> : null}
+        <Button title="Subir comprobante y enviar" icon="upload" full loading={busy === 'solicitud'} disabled={!!busy && busy !== 'solicitud'} onPress={enviarSolicitud} />
+      </Collapsible>
 
       {solicitudes.length ? (
         <>

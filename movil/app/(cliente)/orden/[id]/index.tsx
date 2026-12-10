@@ -246,7 +246,7 @@ export default function Orden() {
         {/* ───── Segundo nivel ───── */}
         <Collapsible title="Ver detalles del servicio" icon="file-text" style={styles.section}>
           {s.tareas?.length && ['EN_PROCESO', 'POR_CONFIRMAR'].includes(s.estado) ? (
-            <Surface padded={false}>
+            <Surface padded={false} style={styles.fullBleed}>
               <Text variant="overline" tone="muted" style={styles.inset}>Avance del trabajo</Text>
               {s.tareas.map((tk) => (
                 <ListItem key={tk.id_tarea} icon={tk.completada ? 'check-circle' : 'circle'} iconTone={tk.completada ? 'success' : 'neutral'} title={tk.descripcion} subtitle={tk.norma || undefined} />
@@ -273,8 +273,8 @@ export default function Orden() {
           </View>
         </Collapsible>
 
-        <Collapsible title="Más opciones" style={styles.sectionSmall}>
-          <Surface padded={false}>
+        <Collapsible title="Más opciones" list style={styles.sectionSmall}>
+          <>
             {/* Con la calificación hecha, el comprobante ya es el botón principal. */}
             {s.estado === 'FINALIZADA' && !s.calificacion_al_tecnico ? (
               <ListItem icon="file-text" iconTone="brand" title="Ver comprobante" onPress={() => go('/orden/[id]/comprobante')} />
@@ -287,7 +287,7 @@ export default function Orden() {
             ) : null}
             <ListItem icon="life-buoy" iconTone="accent" title="Dudas sobre este servicio" subtitle="Escribe a soporte sobre el pago, el horario o el técnico. Soporte recibe el folio." onPress={() => router.push({ pathname: '/soporte/nuevo', params: { solicitud: id } })} />
             {CANCELABLE.includes(s.estado) ? <ListItem icon="x-circle" title="Cancelar el servicio" destructive onPress={cancel} /> : null}
-          </Surface>
+          </>
         </Collapsible>
       </Screen>
       {SOS_STATES.includes(s.estado) ? <SosButton idSolicitud={s.id_solicitud} bottom={24} /> : null}
@@ -342,6 +342,8 @@ const styles = StyleSheet.create({
   section: { marginTop: space.xl },
   sectionSmall: { marginTop: space.md },
   inset: { paddingHorizontal: space.lg, paddingTop: space.md },
+  // Las filas ya traen su margen: dentro del desplegable ocupan todo el ancho de la tarjeta.
+  fullBleed: { marginHorizontal: -space.lg },
   label: { marginBottom: space.sm },
   detail: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, marginTop: space.sm },
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AppBar, Banner, Button, color, DateField, Icon, radius, Screen, space, Text, TextField, TimeField, Ilustracion, ilustracionDe } from '@/src/design';
+import { AppBar, Banner, Button, Collapsible, color, DateField, Icon, radius, Screen, space, Text, TextField, TimeField, Ilustracion, ilustracionDe } from '@/src/design';
 import { ApiError, errorMessage } from '@/src/api/client';
 import { direccionesApi, solicitudesApi } from '@/src/api/endpoints';
 import type { Direccion, LocalFile, TecnicoRecomendado } from '@/src/api/types';
@@ -370,8 +370,7 @@ export default function NuevaSolicitud() {
               <Button title={locating ? 'Buscando tu ubicación…' : 'Usar mi ubicación actual'} icon="crosshair" variant="outlined" loading={locating} onPress={locate} full size="xl" />
             </View>
           ) : null}
-          <Button title={verMapa ? 'Ocultar el mapa' : 'Ajustar el punto en el mapa'} variant="text" icon="map" onPress={() => setVerMapa((v) => !v)} style={styles.center} />
-          {verMapa ? (
+          <Collapsible title="Ajustar el punto en el mapa" icon="map" open={verMapa} onToggle={setVerMapa}>
             <View>
               <View style={styles.map}>
                 <MapView
@@ -385,7 +384,7 @@ export default function NuevaSolicitud() {
               </View>
               <Text variant="body" tone="muted">Toca el mapa para marcar el punto exacto; ayuda al técnico a llegar.</Text>
             </View>
-          ) : null}
+          </Collapsible>
         </View>
       ) : null}
 
