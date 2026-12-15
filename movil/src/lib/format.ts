@@ -149,3 +149,34 @@ export function initials(nombre?: string | null, apellido?: string | null): stri
   const b = String(apellido || '').trim().charAt(0);
   return `${a}${b}`.toUpperCase() || '?';
 }
+
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+// Separador de fecha del chat: "Hoy", "Ayer", "lunes 8 dic" (esta semana) o "8 dic 2025" (otro año).
+export function formatChatDay(value: string | Date | null | undefined): string {
+  if (!value) return '';
+  const d = toDate(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const hoy = new Date();
+  const inicio = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dias = Math.round((inicio(hoy) - inicio(d)) / 86_400_000);
+  if (dias === 0) return 'Hoy';
+  if (dias === 1) return 'Ayer';
+  if (dias > 1 && dias < 7) return `${DIAS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === hoy.getFullYear() ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// Hora corta de un mensaje: "3:05 p. m.".
+export function formatClock(value: string | Date | null | undefined): string {
+  if (!value) return '';
+  const d = toDate(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return formatTime12(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+}
+
+// Mismo día calendario (para agrupar mensajes bajo un separador de fecha).
+export function sameDay(a: string | Date, b: string | Date): boolean {
+  const x = toDate(a);
+  const y = toDate(b);
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+}

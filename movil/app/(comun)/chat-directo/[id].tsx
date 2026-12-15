@@ -38,9 +38,19 @@ export default function ChatDirecto() {
   const { setData } = chat;
   const rol = user?.rol === 'tecnico' ? 'tecnico' : 'cliente';
 
+  const yo = user?.id_usuario;
   useRealtime('chat.directo.mensaje', useCallback((m: MensajeDirecto) => {
     if (String(m.id_conversacion) !== String(id)) return;
     setData((prev) => (prev && !prev.some((x) => x.id === m.id) ? [...prev, m] : prev));
+    // Llegó mientras la conversación está abierta: ya lo vio.
+    if (m.id_emisor !== yo) chatDirectoApi.marcarVisto(id).catch(() => undefined);
+  }, [id, setData, yo]));
+
+  // La otra persona abrió la conversación: mis mensajes pasan a "visto".
+  useRealtime('chat.directo.visto', useCallback((e: { id_conversacion: number; ids: number[]; fecha_leido: string }) => {
+    if (String(e.id_conversacion) !== String(id)) return;
+    const ids = new Set(e.ids);
+    setData((prev) => prev?.map((x) => (ids.has(x.id) ? { ...x, fecha_leido: e.fecha_leido } : x)) ?? prev);
   }, [id, setData]));
 
   async function aceptar() {
@@ -109,6 +119,8 @@ export default function ChatDirecto() {
           attachmentType: m.adjunto_tipo,
           attachmentName: m.adjunto_nombre,
           time: m.fecha_envio,
+          status: m.fecha_leido ? 'visto' : 'enviado',
+          seenAt: m.fecha_leido,
         }))}
         onSend={send}
         disabled={restantes === 0}

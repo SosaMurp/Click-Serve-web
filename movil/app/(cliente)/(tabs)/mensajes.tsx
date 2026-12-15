@@ -6,6 +6,7 @@ import { chatDirectoApi, soporteApi } from '@/src/api/endpoints';
 import { useLoader } from '@/src/lib/useLoader';
 import { formatRelative } from '@/src/lib/format';
 import { ChatsPorServicio, useChatsPorServicio } from '@/src/features/chat/ChatsPorServicio';
+import { EstadoConversacion } from '@/src/features/chat/EstadoChat';
 import { ticketTone } from '@/src/features/chat/ticket';
 import { useRealtime } from '@/src/state/realtime';
 
@@ -15,7 +16,7 @@ export default function Mensajes() {
   const tickets = useLoader(() => soporteApi.tickets().then((r) => r.tickets), []);
   const directos = useLoader(() => chatDirectoApi.lista().then((r) => r.conversaciones), []);
   // Un mensaje directo nuevo reordena la bandeja.
-  useRealtime('chat.directo.mensaje', () => directos.reload());
+  useRealtime(['chat.directo.mensaje', 'chat.directo.visto'], () => directos.reload());
   const chats = useChatsPorServicio();
 
   return (
@@ -33,8 +34,8 @@ export default function Mensajes() {
               icon="message-circle"
               iconTone="brand"
               title={`${c.otro.nombre} ${c.otro.apellido}`}
-              subtitle={c.ultimo_mensaje || 'Sin mensajes aún'}
-              trailing={<Text variant="caption" tone="muted">{formatRelative(c.fecha)}</Text>}
+              subtitle={c.ultimo_mensaje ? `${c.ultimo_es_mio ? 'Tú: ' : ''}${c.ultimo_mensaje}` : 'Sin mensajes aún'}
+              trailing={<EstadoConversacion fecha={c.fecha} noLeidos={c.no_leidos} ultimoEsMio={c.ultimo_es_mio} ultimoVisto={c.ultimo_visto} />}
               onPress={() => router.push({ pathname: '/chat-directo/[id]', params: { id: String(c.id_conversacion), nombre: `${c.otro.nombre} ${c.otro.apellido}` } })}
             />
           ))}

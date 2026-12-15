@@ -37,9 +37,19 @@ export default function Chat() {
   const soyCliente = user?.rol === 'cliente';
   const rol = soyCliente ? 'cliente' : 'tecnico';
 
+  const yo = user?.id_usuario;
   useRealtime('chat.mensaje', useCallback((m: ChatMensaje) => {
     if (String(m.id_solicitud) !== String(id)) return;
     setData((prev) => (prev && !prev.some((x) => x.id === m.id) ? [...prev, m] : prev));
+    // Llegó mientras la conversación está abierta: ya lo vio.
+    if (m.id_emisor !== yo) solicitudesApi.marcarChatVisto(id).catch(() => undefined);
+  }, [id, setData, yo]));
+
+  // La otra persona abrió la conversación: mis mensajes pasan a "visto".
+  useRealtime('chat.visto', useCallback((e: { id_solicitud: number; ids: number[]; fecha_leido: string }) => {
+    if (String(e.id_solicitud) !== String(id)) return;
+    const ids = new Set(e.ids);
+    setData((prev) => prev?.map((x) => (ids.has(x.id) ? { ...x, fecha_leido: e.fecha_leido } : x)) ?? prev);
   }, [id, setData]));
 
   const otro = s ? (soyCliente ? (s.tecnico ? `${s.tecnico.nombre} ${s.tecnico.apellido}` : 'Técnico') : `${s.cliente_nombre || 'Cliente'} ${s.cliente_apellido || ''}`.trim()) : 'Chat';
@@ -107,6 +117,8 @@ export default function Chat() {
           attachmentType: m.adjunto_tipo,
           attachmentName: m.adjunto_nombre,
           time: m.fecha_envio,
+          status: m.fecha_leido ? 'visto' : 'enviado',
+          seenAt: m.fecha_leido,
         }))}
         onSend={send}
         disabled={cerrado || bloqueado}

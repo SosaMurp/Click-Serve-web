@@ -46,6 +46,16 @@ export const dialog = {
     });
     return res.value === 'ok';
   },
+  // Varias salidas (p. ej. Reintentar / Borrar / Cerrar). Cerrar o tocar fuera devuelve null: no hace nada.
+  async choose(opts: { title: string; message?: string; options: { text: string; value: string; variant?: DialogButton['variant'] }[]; closeText?: string }) {
+    const res = await open({
+      title: opts.title,
+      message: opts.message,
+      buttons: [{ text: opts.closeText || 'Cerrar', value: '__cerrar', variant: 'text' }, ...opts.options.map((o) => ({ ...o, variant: o.variant || 'filled' }))],
+      dismissValue: '__cerrar',
+    });
+    return res.value === '__cerrar' ? null : res.value;
+  },
   async prompt(opts: { title: string; message?: string; placeholder?: string; secure?: boolean; confirmText?: string; keyboardType?: 'default' | 'number-pad' }) {
     const res = await open({
       title: opts.title,

@@ -141,3 +141,35 @@ test('foto del chat: si su texto trae un teléfono no se envía y queda la infra
     chatFilter.textoDeImagen = original;
   }
 });
+
+test('estado del mensaje: queda "enviado" hasta que la otra persona abre la conversación y luego "visto"', async () => {
+  const cliente = await as(1);
+  const tecnico = await as(2, { nombre: 'Visto' });
+  const conv = await api(server.url, 'POST', '/api/chat-directo', { token: cliente.token, body: { id_tecnico: tecnico.id } });
+  const id = conv.body.conversacion.id_conversacion;
+  await api(server.url, 'POST', `/api/chat-directo/${id}/politicas`, { token: cliente.token });
+  const envio = await api(server.url, 'POST', `/api/chat-directo/${id}/mensajes`, { token: cliente.token, body: { mensaje: '¿Trabaja el sábado?' } });
+  assert.equal(envio.status, 201);
+  assert.equal(envio.body.mensaje.fecha_leido, null);
+  assert.ok(envio.body.mensaje.fecha_envio);
+
+  // El mismo autor relee su conversación: su mensaje sigue sin verse.
+  const propio = await api(server.url, 'GET', `/api/chat-directo/${id}/mensajes`, { token: cliente.token });
+  assert.equal(propio.body.mensajes[0].fecha_leido, null);
+  const lista = await api(server.url, 'GET', '/api/chat-directo', { token: tecnico.token });
+  assert.equal(lista.body.conversaciones.find((c) => c.id_conversacion === id).no_leidos, 1);
+
+  // El técnico abre la conversación: el mensaje queda visto.
+  await api(server.url, 'GET', `/api/chat-directo/${id}/mensajes`, { token: tecnico.token });
+  const despues = await api(server.url, 'GET', `/api/chat-directo/${id}/mensajes`, { token: cliente.token });
+  assert.ok(despues.body.mensajes[0].fecha_leido);
+  const listaCliente = await api(server.url, 'GET', '/api/chat-directo', { token: cliente.token });
+  const c = listaCliente.body.conversaciones.find((x) => x.id_conversacion === id);
+  assert.equal(c.ultimo_es_mio, true);
+  assert.equal(c.ultimo_visto, true);
+
+  const marcar = await api(server.url, 'POST', `/api/chat-directo/${id}/visto`, { token: tecnico.token });
+  assert.equal(marcar.body.marcados, 0);
+  const ajeno = await as(1);
+  assert.equal((await api(server.url, 'POST', `/api/chat-directo/${id}/visto`, { token: ajeno.token })).status, 403);
+});

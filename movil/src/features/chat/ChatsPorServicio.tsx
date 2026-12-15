@@ -6,15 +6,15 @@ import { fileUrl } from '../../api/client';
 import { chatsApi } from '../../api/endpoints';
 import type { ChatServicio } from '../../api/types';
 import { useLoader } from '../../lib/useLoader';
-import { formatRelative } from '../../lib/format';
 import { estadoInfo, type EstadoOrden } from '../../lib/estado';
 import { useRealtime } from '../../state/realtime';
+import { EstadoConversacion } from './EstadoChat';
 
 // Observación del asesor: un chat por servicio, con el nombre del servicio, con quién y el último mensaje.
 // Los servicios activos van primero; si el último mensaje es de la otra persona, se resalta.
 export function useChatsPorServicio() {
   const loader = useLoader(() => chatsApi.servicios().then((r) => r.chats), []);
-  useRealtime(['chat.mensaje', 'solicitud.actualizada'], () => loader.reload());
+  useRealtime(['chat.mensaje', 'chat.visto', 'solicitud.actualizada'], () => loader.reload());
   return loader;
 }
 
@@ -25,7 +25,8 @@ export function ChatsPorServicio({ chats, loading, rol, vacio }: { chats: ChatSe
   return (
     <Surface padded={false}>
       {chats.map((c, i) => {
-        const nuevo = c.ultimo_es_mio === false;
+        // Resaltado solo si hay mensajes que todavía no abro (antes bastaba con que el último fuera del otro).
+        const nuevo = (c.no_leidos ?? (c.ultimo_es_mio === false ? 1 : 0)) > 0;
         const quien = `${c.otro.nombre} ${c.otro.apellido || ''}`.trim();
         const ultimo = c.ultimo_mensaje
           ? `${c.ultimo_es_mio ? 'Tú: ' : ''}${c.ultimo_mensaje}`
@@ -40,16 +41,11 @@ export function ChatsPorServicio({ chats, loading, rol, vacio }: { chats: ChatSe
           >
             <Avatar uri={fileUrl(c.otro.foto_url)} nombre={c.otro.nombre} apellido={c.otro.apellido} size={46} />
             <View style={styles.flex}>
-              <View style={styles.top}>
-                <Text variant="subtitle" numberOfLines={1} style={styles.flex}>{c.servicio_nombre}</Text>
-                {c.fecha ? <Text variant="caption" tone={nuevo ? 'brand' : 'muted'} weight={nuevo ? '700' : undefined}>{formatRelative(c.fecha)}</Text> : null}
-              </View>
+              <Text variant="subtitle" numberOfLines={1}>{c.servicio_nombre}</Text>
               <Text variant="caption" tone="muted" numberOfLines={1}>{quien} · {estadoInfo(c.estado as EstadoOrden, rol).label} · {c.folio}</Text>
-              <View style={styles.top}>
-                <Text variant="bodySm" tone={nuevo ? undefined : 'soft'} weight={nuevo ? '700' : undefined} numberOfLines={1} style={styles.flex}>{ultimo}</Text>
-                {nuevo ? <View style={styles.punto} accessibilityLabel="Mensaje nuevo" /> : null}
-              </View>
+              <Text variant="bodySm" tone={nuevo ? undefined : 'soft'} weight={nuevo ? '700' : undefined} numberOfLines={1}>{ultimo}</Text>
             </View>
+            <EstadoConversacion fecha={c.fecha} noLeidos={c.no_leidos} ultimoEsMio={c.ultimo_es_mio} ultimoVisto={c.ultimo_visto} />
             <Icon name="chevron-right" size={20} color={color.inkMuted} />
           </Pressable>
         );
@@ -63,6 +59,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
   linea: { borderTopWidth: 1, borderTopColor: color.line },
   pressed: { backgroundColor: color.surfaceSunk },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  punto: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent },
 });

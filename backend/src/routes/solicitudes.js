@@ -1132,7 +1132,28 @@ function shapeMessage(m) {
     adjunto_tipo: m.tipo_mime || null,
     adjunto_nombre: m.nombre_archivo || null,
     fecha_envio: m.fecha_envio,
+    fecha_leido: m.fecha_leido || null,
   };
+}
+
+// Marca como vistos los mensajes que la otra persona le mandó a `me` en este servicio y avisa al momento.
+// Devuelve cuántos marcó.
+async function marcarChatVisto(row, me) {
+  const { rows } = await db().query(
+    `UPDATE mensajes_chat SET fecha_leido = NOW()
+     WHERE id_solicitud = $1 AND id_emisor <> $2 AND fecha_leido IS NULL
+     RETURNING id, fecha_leido`,
+    [row.id_solicitud, me]
+  );
+  if (rows.length) {
+    // A los dos: al que escribió se le ponen azules las palomitas; al que leyó se le limpia el contador.
+    realtime.emitToUsers([row.id_usuario, row.id_tecnico], 'chat.visto', {
+      id_solicitud: Number(row.id_solicitud),
+      ids: rows.map((r) => Number(r.id)),
+      fecha_leido: rows[0].fecha_leido,
+    });
+  }
+  return rows.length;
 }
 
 // Observación del asesor: la bandeja agrupa los chats por servicio (nombre del servicio, con quién y el último
@@ -1144,14 +1165,18 @@ router.get('/api/chats/servicios', auth, async (req, res) => {
             COALESCE(srv.nombre, c.nombre, 'Servicio') AS servicio_nombre, c.nombre AS categoria_nombre,
             o.id_usuario AS otro_id, o.nombre AS otro_nombre, o.apellido AS otro_apellido, o.foto_archivo AS otro_foto,
             ult.mensaje AS ultimo_mensaje, ult.id_archivo AS ultimo_archivo, ult.id_emisor AS ultimo_emisor, ult.fecha_envio AS ultimo_fecha,
+            ult.fecha_leido AS ultimo_leido, nl.n AS no_leidos,
             (s.estado = ANY($2)) AS activo
      FROM solicitudes_servicio s
      LEFT JOIN categorias_servicio c ON c.codigo = s.categoria
      LEFT JOIN servicios_catalogo srv ON srv.id_servicio = s.id_servicio
      JOIN usuarios o ON o.id_usuario = CASE WHEN s.id_usuario = $1 THEN s.id_tecnico ELSE s.id_usuario END
      LEFT JOIN LATERAL (
-       SELECT m.mensaje, m.id_archivo, m.id_emisor, m.fecha_envio FROM mensajes_chat m
+       SELECT m.mensaje, m.id_archivo, m.id_emisor, m.fecha_envio, m.fecha_leido FROM mensajes_chat m
         WHERE m.id_solicitud = s.id_solicitud ORDER BY m.fecha_envio DESC LIMIT 1) ult ON true
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*)::int AS n FROM mensajes_chat m
+        WHERE m.id_solicitud = s.id_solicitud AND m.id_emisor <> $1 AND m.fecha_leido IS NULL) nl ON true
      WHERE (s.id_usuario = $1 OR s.id_tecnico = $1) AND s.id_tecnico IS NOT NULL
        AND (s.estado <> 'CANCELADA' OR ult.fecha_envio IS NOT NULL)
      ORDER BY (s.estado = ANY($2)) DESC, COALESCE(ult.fecha_envio, s.fecha_asignacion, s.fecha_creacion) DESC
@@ -1170,6 +1195,8 @@ router.get('/api/chats/servicios', auth, async (req, res) => {
       otro: { id_usuario: r.otro_id, nombre: r.otro_nombre, apellido: r.otro_apellido, foto_url: r.otro_foto ? signFileUrl(r.otro_foto) : null },
       ultimo_mensaje: r.ultimo_mensaje || (r.ultimo_archivo ? 'Foto' : null),
       ultimo_es_mio: r.ultimo_emisor == null ? null : r.ultimo_emisor === me,
+      ultimo_visto: r.ultimo_emisor === me ? !!r.ultimo_leido : null,
+      no_leidos: r.no_leidos || 0,
       fecha: r.ultimo_fecha,
     })),
   });
@@ -1181,14 +1208,23 @@ router.get('/api/solicitudes/:id/chat', auth, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(String(req.query.limit || '100'), 10) || 100, 1), 200);
   const { rows } = await db().query(
     `SELECT * FROM (
-       SELECT m.id, m.id_solicitud, m.id_emisor, m.mensaje, m.fecha_envio, m.id_archivo, u.nombre AS emisor_nombre,
+       SELECT m.id, m.id_solicitud, m.id_emisor, m.mensaje, m.fecha_envio, m.fecha_leido, m.id_archivo, u.nombre AS emisor_nombre,
               a.tipo_mime, a.nombre AS nombre_archivo
        FROM mensajes_chat m JOIN usuarios u ON u.id_usuario = m.id_emisor LEFT JOIN archivos a ON a.id_archivo = m.id_archivo
        WHERE m.id_solicitud = $1 ORDER BY m.fecha_envio DESC LIMIT $2) x ORDER BY fecha_envio ASC`,
     [row.id_solicitud, limit]
   );
   const politicas_aceptadas = await politicasAceptadas(req.user.id_usuario, TIPO_CHAT.SOLICITUD, row.id_solicitud);
+  // Abrir la conversación cuenta como ver los mensajes que le llegaron.
+  await marcarChatVisto(row, req.user.id_usuario);
   res.json({ mensajes: rows.map(shapeMessage), politicas_aceptadas });
+});
+
+// La app lo llama cuando llega un mensaje con la conversación abierta en pantalla.
+router.post('/api/solicitudes/:id/chat/visto', auth, async (req, res) => {
+  const row = await chatAccess(req);
+  if (chatBloqueado(row)) return res.json({ marcados: 0 });
+  res.json({ marcados: await marcarChatVisto(row, req.user.id_usuario) });
 });
 
 // Chat seguro: el participante acepta las reglas de su rol antes de poder escribir.
@@ -1211,7 +1247,7 @@ router.post('/api/solicitudes/:id/chat', auth, uploader({ types: DOCUMENT_TYPES,
       : null;
     const { rows } = await tx.query(
       `INSERT INTO mensajes_chat (id_solicitud, id_emisor, mensaje, id_archivo) VALUES ($1, $2, $3, $4)
-       RETURNING id, id_solicitud, id_emisor, mensaje, fecha_envio, id_archivo`,
+       RETURNING id, id_solicitud, id_emisor, mensaje, fecha_envio, fecha_leido, id_archivo`,
       [row.id_solicitud, req.user.id_usuario, mensaje, idArchivo]
     );
     return { ...rows[0], emisor_nombre: req.user.nombre, tipo_mime: req.file?.mimetype, nombre_archivo: req.file?.originalname };

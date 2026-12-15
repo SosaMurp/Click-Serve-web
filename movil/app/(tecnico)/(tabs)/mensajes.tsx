@@ -7,6 +7,7 @@ import { useLoader } from '@/src/lib/useLoader';
 import { formatRelative } from '@/src/lib/format';
 import { useRealtime } from '@/src/state/realtime';
 import { ChatsPorServicio, useChatsPorServicio } from '@/src/features/chat/ChatsPorServicio';
+import { EstadoConversacion } from '@/src/features/chat/EstadoChat';
 import { ticketTone } from '@/src/features/chat/ticket';
 
 // Bandeja del técnico: mensajes directos de clientes (aunque no haya servicio), chats de sus servicios y soporte.
@@ -16,7 +17,7 @@ export default function MensajesTecnico() {
   const chats = useChatsPorServicio();
   const tickets = useLoader(() => soporteApi.tickets().then((r) => r.tickets), []);
 
-  useRealtime('chat.directo.mensaje', () => directos.reload());
+  useRealtime(['chat.directo.mensaje', 'chat.directo.visto'], () => directos.reload());
   const refreshing = directos.refreshing || chats.refreshing;
   const refresh = () => { directos.refresh(); chats.refresh(); tickets.reload(); };
 
@@ -35,8 +36,8 @@ export default function MensajesTecnico() {
               icon="message-circle"
               iconTone="brand"
               title={`${c.otro.nombre} ${c.otro.apellido}`}
-              subtitle={c.ultimo_mensaje || 'Sin mensajes aún'}
-              trailing={<Text variant="caption" tone="muted">{formatRelative(c.fecha)}</Text>}
+              subtitle={c.ultimo_mensaje ? `${c.ultimo_es_mio ? 'Tú: ' : ''}${c.ultimo_mensaje}` : 'Sin mensajes aún'}
+              trailing={<EstadoConversacion fecha={c.fecha} noLeidos={c.no_leidos} ultimoEsMio={c.ultimo_es_mio} ultimoVisto={c.ultimo_visto} />}
               onPress={() => router.push({ pathname: '/chat-directo/[id]', params: { id: String(c.id_conversacion), nombre: `${c.otro.nombre} ${c.otro.apellido}` } })}
             />
           ))}

@@ -129,6 +129,8 @@ export const solicitudesApi = {
   // bloqueado: el chat se abre cuando el cliente paga el precio base en custodia.
   chat: (id: number | string) => api.get<{ mensajes: ChatMensaje[]; politicas_aceptadas: boolean; bloqueado?: boolean; aviso?: string }>(`/api/solicitudes/${id}/chat`),
   aceptarPoliticasChat: (id: number | string) => api.post<{ politicas_aceptadas: boolean }>(`/api/solicitudes/${id}/chat/politicas`),
+  // Con la conversación abierta, los mensajes que llegan quedan vistos (la otra persona ve las palomitas azules).
+  marcarChatVisto: (id: number | string) => api.post<{ marcados: number }>(`/api/solicitudes/${id}/chat/visto`),
   enviarMensaje: async (id: number | string, mensaje: string, adjunto?: LocalFile | null) =>
     adjunto
       ? api.upload<{ mensaje: ChatMensaje; filtrado?: FiltroChat }>('POST', `/api/solicitudes/${id}/chat`, await buildForm({ mensaje }, { adjunto }))
@@ -229,6 +231,9 @@ export type ConversacionDirecta = {
   id_conversacion: number;
   otro: { id_usuario: number; nombre: string; apellido: string; foto_url: string | null };
   ultimo_mensaje: string | null;
+  ultimo_es_mio?: boolean | null;
+  ultimo_visto?: boolean | null;
+  no_leidos?: number;
   fecha: string | null;
 };
 
@@ -245,6 +250,8 @@ export const chatDirectoApi = {
   // Chat directo: solo para dudas antes de contratar; restantes = mensajes que aún puede mandar esta persona.
   mensajes: (id: number | string) => api.get<{ mensajes: MensajeDirecto[]; politicas_aceptadas: boolean; id_tecnico?: number; limite?: number; restantes?: number }>(`/api/chat-directo/${id}/mensajes`),
   aceptarPoliticas: (id: number | string) => api.post<{ politicas_aceptadas: boolean }>(`/api/chat-directo/${id}/politicas`),
+  // Con la conversación abierta, los mensajes que llegan quedan vistos (la otra persona ve las palomitas azules).
+  marcarVisto: (id: number | string) => api.post<{ marcados: number }>(`/api/chat-directo/${id}/visto`),
   enviar: async (id: number | string, mensaje: string, adjunto?: LocalFile | null) =>
     adjunto
       ? api.upload<{ mensaje: MensajeDirecto; filtrado?: FiltroChat; restantes?: number }>('POST', `/api/chat-directo/${id}/mensajes`, await buildForm({ mensaje }, { adjunto }))

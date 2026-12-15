@@ -50,7 +50,27 @@ function shapeMessage(m) {
     adjunto_tipo: m.tipo_mime || null,
     adjunto_nombre: m.nombre_archivo || null,
     fecha_envio: m.fecha_envio,
+    fecha_leido: m.fecha_leido || null,
   };
+}
+
+// Marca como vistos los mensajes que la otra persona le mandó a `me` y le avisa al momento.
+async function marcarVisto(conv, me) {
+  const { rows } = await db().query(
+    `UPDATE mensajes_directos SET fecha_leido = NOW()
+     WHERE id_conversacion = $1 AND id_emisor <> $2 AND fecha_leido IS NULL
+     RETURNING id, fecha_leido`,
+    [conv.id_conversacion, me]
+  );
+  if (rows.length) {
+    // A los dos: al que escribió se le ponen azules las palomitas; al que leyó se le limpia el contador.
+    realtime.emitToUsers([conv.id_cliente, conv.id_tecnico], 'chat.directo.visto', {
+      id_conversacion: Number(conv.id_conversacion),
+      ids: rows.map((r) => Number(r.id)),
+      fecha_leido: rows[0].fecha_leido,
+    });
+  }
+  return rows.length;
 }
 
 // La conversación debe existir y el usuario debe ser una de sus dos partes.
@@ -92,11 +112,13 @@ router.get('/api/chat-directo', auth, async (req, res) => {
   const { rows } = await db().query(
     `SELECT c.id_conversacion, c.id_cliente, c.id_tecnico,
             o.id_usuario AS otro_id, o.nombre AS otro_nombre, o.apellido AS otro_apellido, o.foto_archivo AS otro_foto,
-            ult.mensaje AS ultimo_mensaje, ult.fecha_envio AS ultima_fecha
+            ult.mensaje AS ultimo_mensaje, ult.fecha_envio AS ultima_fecha, ult.id_emisor AS ultimo_emisor, ult.fecha_leido AS ultimo_leido,
+            (SELECT COUNT(*)::int FROM mensajes_directos m WHERE m.id_conversacion = c.id_conversacion
+               AND m.id_emisor <> $1 AND m.fecha_leido IS NULL) AS no_leidos
      FROM conversaciones_directas c
      JOIN usuarios o ON o.id_usuario = CASE WHEN c.id_cliente = $1 THEN c.id_tecnico ELSE c.id_cliente END
      LEFT JOIN LATERAL (
-       SELECT m.mensaje, m.fecha_envio FROM mensajes_directos m WHERE m.id_conversacion = c.id_conversacion
+       SELECT m.mensaje, m.fecha_envio, m.id_emisor, m.fecha_leido FROM mensajes_directos m WHERE m.id_conversacion = c.id_conversacion
        ORDER BY m.fecha_envio DESC LIMIT 1
      ) ult ON true
      WHERE c.id_cliente = $1 OR c.id_tecnico = $1
@@ -114,6 +136,9 @@ router.get('/api/chat-directo', auth, async (req, res) => {
         foto_url: r.otro_foto ? signFileUrl(r.otro_foto) : null,
       },
       ultimo_mensaje: r.ultimo_mensaje,
+      ultimo_es_mio: r.ultimo_emisor == null ? null : r.ultimo_emisor === req.user.id_usuario,
+      ultimo_visto: r.ultimo_emisor === req.user.id_usuario ? !!r.ultimo_leido : null,
+      no_leidos: r.no_leidos || 0,
       fecha: r.ultima_fecha,
     })),
   });
@@ -125,13 +150,15 @@ router.get('/api/chat-directo/:id/mensajes', auth, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(String(req.query.limit || '100'), 10) || 100, 1), 200);
   const { rows } = await db().query(
     `SELECT * FROM (
-       SELECT m.id, m.id_conversacion, m.id_emisor, m.mensaje, m.fecha_envio, m.id_archivo, u.nombre AS emisor_nombre,
+       SELECT m.id, m.id_conversacion, m.id_emisor, m.mensaje, m.fecha_envio, m.fecha_leido, m.id_archivo, u.nombre AS emisor_nombre,
               a.tipo_mime, a.nombre AS nombre_archivo
        FROM mensajes_directos m JOIN usuarios u ON u.id_usuario = m.id_emisor LEFT JOIN archivos a ON a.id_archivo = m.id_archivo
        WHERE m.id_conversacion = $1 ORDER BY m.fecha_envio DESC LIMIT $2) x ORDER BY fecha_envio ASC`,
     [conv.id_conversacion, limit]
   );
   const politicas_aceptadas = await politicasAceptadas(req.user.id_usuario, TIPO_CHAT.DIRECTO, conv.id_conversacion);
+  // Abrir la conversación cuenta como ver los mensajes que le llegaron.
+  await marcarVisto(conv, req.user.id_usuario);
   res.json({
     mensajes: rows.map(shapeMessage),
     politicas_aceptadas,
@@ -139,6 +166,13 @@ router.get('/api/chat-directo/:id/mensajes', auth, async (req, res) => {
     limite: LIMITE_SIN_SERVICIO,
     restantes: await mensajesRestantes(conv.id_conversacion, req.user.id_usuario),
   });
+});
+
+// La app lo llama cuando llega un mensaje con la conversación abierta en pantalla.
+router.post('/api/chat-directo/:id/visto', auth, async (req, res) => {
+  const conv = await conversacionDeParticipante(req.params.id, req.user.id_usuario);
+  if (!conv) return fail(res, 403, 'FORBIDDEN', 'No tienes acceso a esta conversación.');
+  res.json({ marcados: await marcarVisto(conv, req.user.id_usuario) });
 });
 
 // Chat seguro: el participante acepta las reglas de su rol antes de poder escribir.
@@ -169,7 +203,7 @@ router.post('/api/chat-directo/:id/mensajes', auth, uploader({ types: DOCUMENT_T
       : null;
     const { rows } = await tx.query(
       `INSERT INTO mensajes_directos (id_conversacion, id_emisor, mensaje, id_archivo) VALUES ($1, $2, $3, $4)
-       RETURNING id, id_conversacion, id_emisor, mensaje, fecha_envio, id_archivo`,
+       RETURNING id, id_conversacion, id_emisor, mensaje, fecha_envio, fecha_leido, id_archivo`,
       [conv.id_conversacion, req.user.id_usuario, mensaje, idArchivo]
     );
     return { ...rows[0], emisor_nombre: req.user.nombre, tipo_mime: req.file?.mimetype, nombre_archivo: req.file?.originalname };

@@ -45,6 +45,9 @@ export const color = {
   dangerSoft: '#FDE8E6',
   dangerInk: '#A41F15',
 
+  // Palomitas de mensaje visto en el chat (como en las apps de mensajería): azul, distinto del texto.
+  seen: '#1468D8',
+
   scrim: 'rgba(12, 28, 64, 0.5)',
   focus: '#FF6B00',
 } as const;

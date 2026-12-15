@@ -35,6 +35,7 @@ const STEPS = [
   { id: '020_especialidades_comprobante', file: 'migrations/020_especialidades_comprobante.sql' },
   { id: '021_telefono_verificado', file: 'migrations/021_telefono_verificado.sql' },
   { id: '022_solicitudes_especialidad', file: 'migrations/022_solicitudes_especialidad.sql' },
+  { id: '023_mensajes_visto', file: 'migrations/023_mensajes_visto.sql' },
 ];
 
 async function migrate(pool = getPool(), { silent = false } = {}) {

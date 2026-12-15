@@ -171,6 +171,10 @@ export type ChatServicio = {
   servicio_nombre: string; categoria_nombre: string | null;
   otro: { id_usuario: number; nombre: string; apellido: string | null; foto_url: string | null };
   ultimo_mensaje: string | null; ultimo_es_mio: boolean | null; fecha: string | null;
+  /** Si el último mensaje es mío: ya lo vio la otra persona. */
+  ultimo_visto?: boolean | null;
+  /** Mensajes que me mandaron y no he visto. */
+  no_leidos?: number;
 };
 
 export type TecnicoRecomendado = {
@@ -283,6 +287,8 @@ export type ChatMensaje = {
   adjunto_tipo: string | null;
   adjunto_nombre: string | null;
   fecha_envio: string;
+  /** Cuándo lo vio la otra persona; null = enviado y aún no visto. */
+  fecha_leido?: string | null;
 };
 
 export type Ticket = {
