@@ -34,8 +34,8 @@ async function loadSessionUser(decoded) {
   if ((row.version_sesion || 1) !== (decoded.version_sesion || 1)) return { error: 'AUTH_REVOKED' };
   if (row.estado_sesion !== 'activa' || Number(row.rol_sesion) !== Number(row.id_rol)) return { error: 'AUTH_REVOKED' };
 
-  // RNF-04: en la app (cliente y técnico) la sesión se cierra tras 3 minutos sin actividad.
-  // El panel de administrador no entra en esta regla.
+  // RNF-04: cierre por inactividad en la app (cliente y técnico). Apagado por defecto; se enciende con
+  // SESSION_IDLE_MIN. El panel de administrador no entra en esta regla.
   const idleSeg = minutosInactividad() * 60;
   if (idleSeg > 0 && [1, 2].includes(Number(row.id_rol)) && Number(row.inactivo_seg) > idleSeg) {
     await getPool().query("UPDATE sesiones_activas SET estado = 'inactiva' WHERE id_sesion = $1 AND estado = 'activa'", [decoded.sessionId]);
@@ -63,10 +63,11 @@ async function loadSessionUser(decoded) {
   };
 }
 
-// Minutos sin actividad antes de cerrar la sesión de la app (RNF-04). SESSION_IDLE_MIN=0 lo desactiva.
+// Minutos sin actividad antes de cerrar la sesión de la app (RNF-04). Sin SESSION_IDLE_MIN (o en 0) no se
+// cierra por inactividad: la sesión dura lo que dura el token, o hasta que la persona la cierre.
 function minutosInactividad() {
-  const v = Number(process.env.SESSION_IDLE_MIN ?? 3);
-  return Number.isFinite(v) && v >= 0 ? v : 3;
+  const v = Number(process.env.SESSION_IDLE_MIN ?? 0);
+  return Number.isFinite(v) && v >= 0 ? v : 0;
 }
 
 // Peticiones automáticas que no cuentan como "usar la app": el latido de disponibilidad del técnico.
@@ -77,7 +78,7 @@ const MESSAGES = {
   AUTH_REQUIRED: 'Inicia sesión para continuar.',
   AUTH_INVALID: 'Tu sesión no es válida. Inicia sesión de nuevo.',
   AUTH_REVOKED: 'Tu sesión terminó o fue cerrada desde otro dispositivo. Inicia sesión de nuevo.',
-  AUTH_IDLE: 'Cerramos tu sesión por 3 minutos sin actividad. Inicia sesión de nuevo.',
+  AUTH_IDLE: 'Cerramos tu sesión por inactividad. Inicia sesión de nuevo.',
 };
 
 const PERMITIDO_CON_TEMPORAL = new Set(['/api/update-password', '/api/logout', '/api/me', '/api/check-session']);

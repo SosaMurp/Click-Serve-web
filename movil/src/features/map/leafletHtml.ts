@@ -2,13 +2,16 @@
 // Los datos viajan como JSON y las etiquetas se escriben con textContent: nada se interpola como HTML
 // (corrige el XSS del SafeMapWrapper anterior, que metía texto sin escapar en el HTML).
 
+// 'zona' no señala un punto: dibuja un círculo que cubre el área de una ubicación aproximada.
 export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: 'cliente' | 'tecnico' | 'solicitud' | 'yo' | 'punto' | 'propuesta';
+  kind: 'cliente' | 'tecnico' | 'solicitud' | 'yo' | 'punto' | 'propuesta' | 'zona';
   label?: string;
   draggable?: boolean;
+  // Ubicación aproximada: la etiqueta va al centro de un círculo, sin punta que señale una calle.
+  area?: boolean;
 };
 
 export type MapState = {
@@ -21,8 +24,9 @@ export type MapState = {
 };
 
 export type MapPayload =
-  | { type: 'markers'; markers: MapMarker[]; fit?: boolean }
-  | { type: 'center'; lat: number; lng: number; zoom?: number };
+  // inset: alto (px) tapado abajo por tarjetas; el encuadre usa solo la parte visible del mapa.
+  | { type: 'markers'; markers: MapMarker[]; fit?: boolean; inset?: number }
+  | { type: 'center'; lat: number; lng: number; zoom?: number; inset?: number };
 
 export type MapEvent = { type: 'ready' } | { type: 'marker'; id: string } | { type: 'pick'; lat: number; lng: number };
 
@@ -47,6 +51,7 @@ export function leafletHtml(state: MapState): string {
   .pin-tecnico { background: #0F1E2E; color: #fff; } .pin-tecnico::after { border-top-color: #0F1E2E; }
   .pin-solicitud { background: #FFFFFF; color: #141A23; border: 2px solid #0F1E2E; } .pin-solicitud::after { border-top-color: #0F1E2E; }
   .pin-propuesta { background: #E8801F; color: #141A23; } .pin-propuesta::after { border-top-color: #E8801F; }
+  .pin-area { transform: translate(-50%, -50%); } .pin-area::after { display: none; }
   .yo { width: 18px; height: 18px; border-radius: 50%; background: #0B4F85; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(11,79,133,.22); transform: translate(-50%, -50%); }
 </style>
 </head><body>
@@ -68,30 +73,43 @@ export function leafletHtml(state: MapState): string {
   function makeIcon(m) {
     var el = document.createElement('div');
     if (m.kind === 'yo') { el.className = 'yo'; return L.divIcon({ html: el, className: '', iconSize: [0, 0] }); }
-    el.className = 'pin pin-' + m.kind;
+    el.className = 'pin pin-' + m.kind + (m.area ? ' pin-area' : '');
     el.textContent = m.label || '';
     return L.divIcon({ html: el, className: '', iconSize: [0, 0] });
   }
 
-  function render(markers, fit) {
+  function render(markers, fit, inset) {
     layer.clearLayers();
     var pts = [];
+    var hayArea = false;
     (markers || []).forEach(function (m) {
+      // Las coordenadas aproximadas se redondean a ~1 km: con 800 m de radio el lugar real siempre queda dentro.
+      if (m.kind === 'zona' || m.area) {
+        hayArea = true;
+        var tono = m.kind === 'propuesta' ? '#E8801F' : '#0C1C40';
+        L.circle([m.lat, m.lng], { radius: 800, color: tono, weight: m.kind === 'propuesta' ? 3 : 2, fillColor: tono, fillOpacity: m.kind === 'propuesta' ? 0.24 : 0.14, interactive: false }).addTo(layer);
+      }
+      if (m.kind === 'zona') { pts.push([m.lat, m.lng]); return; }
       var mk = L.marker([m.lat, m.lng], { icon: makeIcon(m), draggable: !!m.draggable, keyboard: true, title: m.label || '' });
       mk.on('click', function () { send({ type: 'marker', id: String(m.id) }); });
       mk.on('dragend', function (e) { var p = e.target.getLatLng(); send({ type: 'pick', lat: p.lat, lng: p.lng }); });
       mk.addTo(layer);
       pts.push([m.lat, m.lng]);
     });
-    if (fit && pts.length > 1) map.fitBounds(pts, { padding: [48, 48], maxZoom: 16 });
+    if (fit && pts.length > 1) map.fitBounds(pts, { paddingTopLeft: [48, 48], paddingBottomRight: [48, 48 + (inset || 0)], maxZoom: hayArea ? 14 : 16, animate: false });
   }
 
   map.on('click', function (e) { if (state.pickable) send({ type: 'pick', lat: e.latlng.lat, lng: e.latlng.lng }); });
 
   window.__csApply = function (p) {
     if (!p) return;
-    if (p.type === 'markers') render(p.markers, p.fit);
-    if (p.type === 'center') map.setView([p.lat, p.lng], p.zoom || map.getZoom(), { animate: true });
+    if (p.type === 'markers') render(p.markers, p.fit, p.inset);
+    if (p.type === 'center') {
+      var z = p.zoom || map.getZoom();
+      var c = map.project([p.lat, p.lng], z).add([0, (p.inset || 0) / 2]);
+      // Sin animación: si llega otra orden de centrar a medio camino (cambió el alto de las tarjetas), Leaflet la pierde.
+      map.setView(map.unproject(c, z), z, { animate: false });
+    }
   };
 
   render(state.markers, state.fit);

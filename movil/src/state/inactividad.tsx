@@ -1,14 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { AppState, Keyboard, Platform, View } from 'react-native';
 import { useSession } from './session';
 
-// RNF-04: la sesión se cierra tras 3 minutos sin usar la app (sin tocar la pantalla ni escribir).
-// El servidor aplica la misma regla; aquí se cierra a tiempo para que los datos no queden a la vista,
-// y mientras la persona sí la usa se avisa al servidor una vez por minuto (con /api/me, que además
-// renueva los enlaces de las fotos, que vencen a los 5 minutos).
-const LIMITE_MS = 3 * 60 * 1000;
+// La app no cierra la sesión por inactividad. Mientras la persona la usa se avisa al servidor una vez por
+// minuto (con /api/me), que renueva los enlaces de las fotos (vencen a los 5 minutos) y la última actividad.
+// Si el servidor enciende el cierre por inactividad (SESSION_IDLE_MIN), es él quien rechaza la sesión.
 const AVISO_MS = 60 * 1000;
-const MENSAJE = 'Cerramos tu sesión por 3 minutos sin actividad. Inicia sesión de nuevo.';
 
 let ultimoToque = Date.now();
 let ultimoAviso = 0;
@@ -18,8 +15,8 @@ export function marcarActividad() {
   ultimoToque = Date.now();
 }
 
-// Mientras `activo` sea verdadero la sesión no se cierra por inactividad: el técnico que va en camino
-// compartiendo su ubicación o el cliente que espera la respuesta de un técnico.
+// Mientras `activo` sea verdadero cuenta como uso aunque nadie toque la pantalla: el técnico que va en
+// camino compartiendo su ubicación o el cliente que espera la respuesta de un técnico.
 export function useMantenerSesion(activo: boolean) {
   useEffect(() => {
     if (!activo) return undefined;
@@ -32,24 +29,15 @@ export function useMantenerSesion(activo: boolean) {
 }
 
 export function InactividadHost({ children }: { children: React.ReactNode }) {
-  const { status, signOut, refresh } = useSession();
-  const cerrando = useRef(false);
+  const { status, refresh } = useSession();
 
   useEffect(() => {
     if (status !== 'signedIn') return undefined;
-    cerrando.current = false;
     marcarActividad();
 
     const revisar = () => {
       const ahora = Date.now();
       if (mantener > 0) ultimoToque = ahora;
-      if (ahora - ultimoToque > LIMITE_MS) {
-        if (cerrando.current) return;
-        cerrando.current = true;
-        // Sin avisar al servidor: allá la sesión ya cuenta como inactiva y se rechaza sola.
-        signOut({ remote: false, message: MENSAJE });
-        return;
-      }
       if (ultimoToque > ultimoAviso && ahora - ultimoAviso >= AVISO_MS) {
         ultimoAviso = ahora;
         refresh();
@@ -57,8 +45,8 @@ export function InactividadHost({ children }: { children: React.ReactNode }) {
     };
 
     const timer = setInterval(revisar, 10000);
-    // Al volver de segundo plano (los relojes se pausan ahí) se revisa de inmediato.
-    const app = AppState.addEventListener('change', (estado) => { if (estado === 'active') revisar(); });
+    // Volver de segundo plano cuenta como uso: se renuevan los enlaces de inmediato.
+    const app = AppState.addEventListener('change', (estado) => { if (estado === 'active') { marcarActividad(); revisar(); } });
     const teclado = Keyboard.addListener('keyboardDidShow', marcarActividad);
     let quitarWeb: (() => void) | undefined;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -78,7 +66,7 @@ export function InactividadHost({ children }: { children: React.ReactNode }) {
       teclado.remove();
       quitarWeb?.();
     };
-  }, [status, signOut, refresh]);
+  }, [status, refresh]);
 
   // Cualquier toque o deslizamiento en la pantalla cuenta como actividad (sin quitarle el toque a nadie).
   return (

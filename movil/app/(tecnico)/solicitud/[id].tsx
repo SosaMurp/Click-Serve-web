@@ -93,9 +93,9 @@ export default function SolicitudNueva() {
             <>
               <SectionHeader title="Zona aproximada" />
               <View style={styles.map}>
-                <MapView center={{ lat: Number(s.latitud_aprox), lng: Number(s.longitud_aprox) }} zoom={14} height={180} markers={[{ id: 'zona', lat: Number(s.latitud_aprox), lng: Number(s.longitud_aprox), kind: 'solicitud', label: s.zona || 'Zona' }]} />
+                <MapView center={{ lat: Number(s.latitud_aprox), lng: Number(s.longitud_aprox) }} zoom={13} height={180} markers={[{ id: 'zona', lat: Number(s.latitud_aprox), lng: Number(s.longitud_aprox), kind: 'zona' }]} />
               </View>
-              <Text variant="caption" tone="muted" style={styles.note}>La dirección exacta aparece cuando el cliente paga el precio base.</Text>
+              <Text variant="caption" tone="muted" style={styles.note}>El servicio es dentro del área marcada, en {s.zona || 'Lázaro Cárdenas'}. La dirección exacta aparece cuando el cliente paga el precio base.</Text>
             </>
           ) : s.zona ? <Text variant="body" tone="soft" style={styles.gap}>Zona: {s.zona}</Text> : null}
 

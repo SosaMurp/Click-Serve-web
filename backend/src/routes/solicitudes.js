@@ -171,8 +171,10 @@ router.get('/api/solicitudes/tecnico', auth, requireRole(ROL.TECNICO), async (re
   const me = req.user.id_usuario;
   const vista = String(req.query.vista || '');
   const loc = (await db().query('SELECT latitud, longitud FROM usuarios WHERE id_usuario = $1', [me])).rows[0] || {};
+  // La distancia se mide al punto aproximado (~1 km), no al domicilio: con la exacta, un técnico que se mueve
+  // podría deducir la dirección antes de que el cliente pague.
   const distance = loc.latitud != null
-    ? `ROUND(${haversineSql('s.latitud', 's.longitud', '$2::numeric', '$3::numeric')}::numeric, 1)`
+    ? `ROUND(${haversineSql('ROUND(s.latitud::numeric, 2)', 'ROUND(s.longitud::numeric, 2)', '$2::numeric', '$3::numeric')}::numeric, 1)`
     : 'NULL::numeric';
   const params = loc.latitud != null ? [me, loc.latitud, loc.longitud] : [me];
 

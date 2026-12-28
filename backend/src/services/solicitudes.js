@@ -96,10 +96,10 @@ const BASE_SELECT = `
     FROM calificaciones_servicio q WHERE q.id_tecnico = s.id_tecnico AND q.puntuacion_tecnico IS NOT NULL
   ) ts ON s.id_tecnico IS NOT NULL`;
 
-function zonaAproximada(direccion) {
-  const parts = String(direccion || '').split(',').map((p) => p.trim()).filter(Boolean);
-  return parts.length > 1 ? parts.slice(1).join(', ') : 'Lázaro Cárdenas';
-}
+// Lo único que ve del domicilio quien aún no tiene derecho a la dirección exacta: la ciudad donde opera el
+// servicio. No se recorta del texto de la dirección: lo escribe el cliente y puede traer la calle, el número
+// o la colonia en cualquier orden. El área la dan las coordenadas redondeadas (~1 km) y la distancia.
+const ZONA = 'Lázaro Cárdenas';
 
 // Vista de una solicitud según quién la consulta (RNF-03: PII del cliente solo para el técnico asignado).
 // Chat seguro: el técnico asignado ve la dirección exacta y los teléfonos solo después del pago en custodia.
@@ -165,7 +165,7 @@ function shape(row, viewer, extra = {}) {
     out.latitud = row.latitud == null ? null : Number(row.latitud);
     out.longitud = row.longitud == null ? null : Number(row.longitud);
   } else {
-    out.zona = zonaAproximada(row.direccion);
+    out.zona = ZONA;
     out.latitud_aprox = row.latitud == null ? null : Math.round(Number(row.latitud) * 100) / 100;
     out.longitud_aprox = row.longitud == null ? null : Math.round(Number(row.longitud) * 100) / 100;
   }

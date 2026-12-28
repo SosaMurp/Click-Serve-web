@@ -9,7 +9,7 @@ import type { MapViewProps } from './MapView';
 let seq = 0;
 
 // Versión web: el mismo mapa Leaflet en un iframe srcdoc (mismo origen), con mensajes filtrados por id.
-export function MapView({ center, zoom, markers = [], pickable, fit, height = 240, style, onMarkerPress, onPick, recenterTo, focusTo, controlsBottom = 8 }: MapViewProps) {
+export function MapView({ center, zoom, markers = [], pickable, fit, height = 240, style, onMarkerPress, onPick, recenterTo, focusTo, focusZoom, bottomInset, controlsBottom = 8 }: MapViewProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const id = useMemo(() => `map${(seq += 1)}`, []);
   const html = useMemo(() => leafletHtml({ id, center, zoom, markers, pickable, fit }), [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -17,7 +17,7 @@ export function MapView({ center, zoom, markers = [], pickable, fit, height = 24
     const win = frame.current?.contentWindow as (Window & { __csApply?: (p: MapPayload) => void }) | null;
     win?.__csApply?.(p);
   };
-  const onReady = useMapSync(apply, { center, zoom, markers, fit, focusTo });
+  const onReady = useMapSync(apply, { center, zoom, markers, fit, focusTo, focusZoom, bottomInset });
   const handlers = useRef({ onMarkerPress, onPick, onReady });
   handlers.current = { onMarkerPress, onPick, onReady };
 
@@ -45,7 +45,7 @@ export function MapView({ center, zoom, markers = [], pickable, fit, height = 24
       })}
       {recenterTo ? (
         <View style={[styles.recenter, { bottom: controlsBottom }]}>
-          <IconButton icon="crosshair" label="Centrar en mi ubicación" background={color.surface} tint={color.brandInk} onPress={() => apply({ type: 'center', lat: recenterTo.lat, lng: recenterTo.lng, zoom: 16 })} />
+          <IconButton icon="crosshair" label="Centrar en mi ubicación" background={color.surface} tint={color.brandInk} onPress={() => apply({ type: 'center', lat: recenterTo.lat, lng: recenterTo.lng, zoom: 16, inset: bottomInset })} />
         </View>
       ) : null}
     </View>

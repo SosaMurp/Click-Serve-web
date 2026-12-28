@@ -25,7 +25,7 @@ export default function ElegirTecnico() {
   const [busy, setBusy] = useState<string | null>(null);
   const carousel = useRef<ScrollView>(null);
   const s = orden.data;
-  // Mientras espera la respuesta del técnico propuesto, la sesión no se cierra por inactividad (RNF-04).
+  // Mientras espera la respuesta del técnico propuesto, cuenta como uso de la app (ver inactividad.tsx).
   useMantenerSesion(!!s?.tecnico_propuesto);
   const list = tecnicos.data || [];
   const cardW = Math.min(width, 640) - space.lg * 2 - 24;

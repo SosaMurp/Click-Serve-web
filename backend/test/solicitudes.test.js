@@ -476,6 +476,7 @@ test('el técnico no ve el teléfono ni la dirección exacta hasta el pago en cu
   assert.equal(antes.status, 200);
   assert.equal(antes.body.solicitud.cliente_telefono, undefined);
   assert.equal(antes.body.solicitud.direccion, undefined);
+  assert.equal(antes.body.solicitud.zona, 'Lázaro Cárdenas');
   await api(server.url, 'POST', `/api/solicitudes/${s.id_solicitud}/aceptar`, { token: t.token });
   const despues = await api(server.url, 'GET', `/api/solicitudes/${s.id_solicitud}`, { token: t.token });
   assert.equal(despues.body.solicitud.cliente_telefono, undefined);
@@ -818,4 +819,24 @@ test('bandeja de chats agrupada por servicio: nombre del servicio, con quién y 
   assert.equal(suyo.otro.id_usuario, c.id);
   assert.equal(suyo.ultimo_es_mio, true);
   assert.equal(suyo.otro.telefono, undefined, 'sin datos de contacto');
+});
+
+test('privacidad: sin pago base ninguna respuesta al técnico trae partes de la dirección escrita por el cliente', async () => {
+  const c = await cliente();
+  const t = await tecnico();
+  const s = (await crearSolicitud(c.token)).body.solicitud;
+  // Formatos que antes se escapaban: calle después de una referencia, colonia y código postal.
+  await getPool().query('UPDATE solicitudes_servicio SET direccion = $1 WHERE id_solicitud = $2',
+    ['Casa azul, Calle Zamora 136, Emiliano Zapata, 60993, Lázaro Cárdenas', s.id_solicitud]);
+  const sinDireccion = (r, donde) => {
+    assert.equal(r.status, 200, donde);
+    assert.doesNotMatch(JSON.stringify(r.body), /Zamora|Emiliano Zapata|60993|Casa azul/i, donde);
+  };
+  const ruta = `/api/solicitudes/${s.id_solicitud}`;
+  sinDireccion(await api(server.url, 'GET', ruta, { token: t.token }), 'antes de aceptar');
+  await api(server.url, 'POST', `${ruta}/aceptar`, { token: t.token });
+  sinDireccion(await api(server.url, 'GET', ruta, { token: t.token }), 'aceptada sin pagar');
+  sinDireccion(await api(server.url, 'GET', '/api/cuenta/exportar', { token: t.token }), 'exportación de datos del técnico');
+  // El cliente sí ve la suya.
+  assert.match((await api(server.url, 'GET', ruta, { token: c.token })).body.solicitud.direccion, /Zamora 136/);
 });

@@ -22,6 +22,9 @@ export default function Mapa() {
   const [selected, setSelected] = useState<number | null>(null);
   const [focusTo, setFocusTo] = useState<{ lat: number; lng: number } | null>(null);
   const carousel = useRef<ScrollView>(null);
+  // Alto que cubren las tarjetas y la barra de abajo: el área elegida se centra en lo que queda a la vista.
+  const [altoTarjetas, setAltoTarjetas] = useState(0);
+  const tapado = TAB_BAR_SPACE + altoTarjetas;
   const [zona, setZona] = useState<string | null>(null);
   const todas = (lista.data?.solicitudes || []).filter((s) => s.latitud_aprox != null && s.longitud_aprox != null);
   const grupos = new Map<string, Solicitud[]>();
@@ -51,11 +54,14 @@ export default function Mapa() {
           fit={todas.length > 0}
           recenterTo={me}
           focusTo={focusTo}
-          controlsBottom={items.length || !disponible ? 230 : 120}
+          focusZoom={14}
+          bottomInset={tapado}
+          controlsBottom={tapado + space.sm}
           markers={[
             ...(me ? [{ id: 'yo', lat: me.lat, lng: me.lng, kind: 'yo' as const }] : []),
             ...[...grupos].map(([key, g]) => ({
               id: key,
+              area: true,
               lat: Number(g[0].latitud_aprox),
               lng: Number(g[0].longitud_aprox),
               kind: (zonaActiva === key || g.some((s) => selected === s.id_solicitud || s.propuesta_a_mi) ? 'propuesta' : 'solicitud') as 'propuesta' | 'solicitud',
@@ -72,7 +78,7 @@ export default function Mapa() {
           }}
         />
 
-        <View style={styles.overlay} pointerEvents="box-none">
+        <View style={styles.overlay} pointerEvents="box-none" onLayout={(e) => setAltoTarjetas(Math.round(e.nativeEvent.layout.height))}>
           {!disponible ? (
             <Surface card style={styles.offline}>
               <Icon name="moon" size={20} color={color.brandInk} />
@@ -127,7 +133,7 @@ export default function Mapa() {
           ) : disponible ? (
             <Surface card style={styles.empty}>
               <Text variant="subtitle">{lista.loading ? 'Buscando solicitudes…' : 'No hay solicitudes cerca'}</Text>
-              <Text variant="caption" tone="muted">Las ubicaciones son aproximadas hasta que aceptas el trabajo.</Text>
+              <Text variant="caption" tone="muted">Las ubicaciones son aproximadas hasta que el cliente paga el precio base.</Text>
             </Surface>
           ) : null}
         </View>

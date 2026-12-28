@@ -143,7 +143,8 @@ router.get('/api/cuenta/exportar', auth, async (req, res) => {
     pool.query('SELECT etiqueta, calle, numero, interior, colonia, cp, ciudad, referencias FROM direcciones WHERE id_usuario = $1', [id]),
     pool.query('SELECT marca, ultimos_4, expiracion, predeterminada FROM metodos_pago WHERE id_usuario = $1', [id]),
     pool.query(
-      `SELECT folio, categoria, descripcion, direccion, estado, fecha_creacion, monto_total, calificacion_cliente
+      // La dirección es dato del cliente: al técnico no se le exporta la de sus trabajos.
+      `SELECT folio, categoria, descripcion, CASE WHEN id_usuario = $1 THEN direccion END AS direccion, estado, fecha_creacion, monto_total, calificacion_cliente
        FROM solicitudes_servicio WHERE id_usuario = $1 OR id_tecnico = $1 ORDER BY fecha_creacion DESC`,
       [id]
     ),

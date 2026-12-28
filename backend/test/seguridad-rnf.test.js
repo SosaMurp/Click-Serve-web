@@ -56,7 +56,18 @@ test('los enlaces firmados de archivos vencen a los 5 minutos', () => {
 });
 
 // ───── RNF-04 ─────
-test('la sesión del cliente se cierra tras 3 minutos sin actividad', async () => {
+test('por defecto la sesión no se cierra por inactividad', async () => {
+  for (const rol of [1, 2]) {
+    const u = await createUser({ rol });
+    const token = await login(server.url, u);
+    await envejecer(sesionDe(token), 24 * 60);
+    assert.equal((await api(server.url, 'GET', '/api/me', { token })).status, 200, `rol ${rol} tras un día sin usarla`);
+  }
+});
+
+test('con SESSION_IDLE_MIN=3 la sesión del cliente se cierra tras 3 minutos sin actividad', async (t) => {
+  process.env.SESSION_IDLE_MIN = '3';
+  t.after(() => { delete process.env.SESSION_IDLE_MIN; });
   const u = await createUser({ rol: 1 });
   const token = await login(server.url, u);
   const sid = sesionDe(token);
@@ -90,7 +101,9 @@ test('cada petición de la persona renueva la actividad; el latido del técnico 
   assert.ok(await actividad() < 10, 'una petición de la persona sí la renueva');
 });
 
-test('el panel de administrador no se cierra por esta regla', async () => {
+test('el panel de administrador no se cierra por esta regla', async (t) => {
+  process.env.SESSION_IDLE_MIN = '3';
+  t.after(() => { delete process.env.SESSION_IDLE_MIN; });
   const admin = await createUser({ rol: 3 });
   const sid = randomUUID();
   await getPool().query(
